@@ -12,9 +12,12 @@
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
+    "@livekit/components-react": "^2.9.26",
     "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.4",
     "geist": "^1.9.2",
+    "livekit-client": "^2.26.3",
+    "livekit-server-sdk": "^2.20.1",
     "lucide-react": "^1.89.0",
     "next": "16.5.1",
     "postgres": "^4.2.0",

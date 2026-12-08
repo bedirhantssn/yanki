@@ -8,7 +8,7 @@ export type MediaError = "denied" | "notfound" | "inuse" | "unknown" | null;
  * Tarayıcının kamera/mikrofonunu yönetir. Önizleme ekranı ve görüşme aynı akışı kullanır;
  * 3. adımda LiveKit bu akıştaki parçaları (track) yayınlayacak.
  */
-export function useLocalMedia({ wantMic = true, wantCam = true } = {}) {
+export function useLocalMedia({ wantMic = true, wantCam = true, enabled = true } = {}) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [micOn, setMicOn] = useState(wantMic);
   const [camOn, setCamOn] = useState(wantCam);
@@ -27,6 +27,7 @@ export function useLocalMedia({ wantMic = true, wantCam = true } = {}) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      if (!enabled) return; // sahnede dinleyici: kamera/mikrofon izni isteme
       if (!navigator.mediaDevices?.getUserMedia) { setError("unknown"); return; }
       try {
         const s = await navigator.mediaDevices.getUserMedia({
@@ -48,7 +49,7 @@ export function useLocalMedia({ wantMic = true, wantCam = true } = {}) {
       }
     })();
     return () => { cancelled = true; };
-  }, [micId, camId, stopAll]);
+  }, [micId, camId, stopAll, enabled]);
 
   // Aç/kapa: parçayı durdurmadan devre dışı bırak (anında geri açılır)
   useEffect(() => { stream?.getAudioTracks().forEach((t) => (t.enabled = micOn)); }, [stream, micOn]);

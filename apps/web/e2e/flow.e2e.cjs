@@ -79,7 +79,7 @@ const ok = (c, m) => { console.log((c ? "GEÇTİ " : "KALDI ") + m); if (!c) fai
 
   try {
     await p.click("[aria-label='Ekranını paylaş']");
-    await p.waitForSelector("text=(sunuyor)", { timeout: 5000 });
+    await p.waitForSelector("text=Emre Metin sunuyor", { timeout: 8000 });
     ok(true, "Ekran paylaşımı başlıyor");
     await p.screenshot({ path: D + "ekran-paylasimi.png" });
     await p.click("[aria-label='Sunmayı durdur']");
@@ -114,7 +114,8 @@ const ok = (c, m) => { console.log((c ? "GEÇTİ " : "KALDI ") + m); if (!c) fai
   await guest.waitForSelector("text=Dinlemeye başla");
   await guest.click("text=Dinlemeye başla");
   await guest.click("[aria-label='Söz iste']");
-  ok(await guest.isVisible("text=Söz istiyor"), "Sahnede misafir dinleyici olarak giriyor ve söz isteyebiliyor");
+  await guest.waitForSelector("[aria-label='Sözü geri çek'][aria-pressed=true]", { timeout: 8000 });
+  ok(await guest.isVisible("text=Söz istedin"), "Sahnede misafir dinleyici olarak giriyor ve söz isteyebiliyor");
   await guest.screenshot({ path: D + "sahne-dinleyici.png" });
 
   // ── Hemen başlat: tek seferlik, Odalarım'a eklenmez

@@ -13,10 +13,11 @@ Discord, Google Meet ve Zoom incelenerek hazırlandı (Aralık 2026).
 | Oda bağlantısı `abc-defg-hij`, tam bağlantı yapıştırınca da çalışır | ✅ 2. adım |
 | Misafir katılımı (yalnızca ad) | ✅ 2. adım |
 | Katılmadan önce kontrol: kamera önizleme, mikrofon seviyesi, cihaz seçimi | ✅ 2. adım |
-| Görüşme ekranı: kontrol çubuğu, ekran paylaşımı, el kaldırma, sohbet/kişiler/bilgi paneli, Ctrl+D / Ctrl+E | ✅ 2. adım (yalnızca kendi görüntün) |
-| Sahne odası: sahip konuşur, diğerleri dinleyici + söz iste | ✅ 2. adım (arayüz) |
-| Başkalarını görmek/duymak (LiveKit) | ⏳ 3. adım |
-| Görüşme içi sohbetin herkese iletilmesi ve kalıcı odalarda saklanması | ⏳ 4. adım |
+| Görüşme ekranı: kontrol çubuğu, ekran paylaşımı, el kaldırma, sohbet/kişiler/bilgi paneli, Ctrl+D / Ctrl+E | ✅ |
+| Sahne odası: sahip konuşur, diğerleri dinleyici; söz iste → sahip söz verir / geri alır | ✅ 3. adım |
+| Başkalarını görmek/duymak, konuşan göstergesi, giriş/çıkış bildirimleri (LiveKit) | ✅ 3. adım |
+| Görüşme içi sohbet herkese anlık iletilir | ✅ 3. adım |
+| Kalıcı odalarda sohbet geçmişinin saklanması | ⏳ 4. adım |
 | Gürültü engelleme, arka plan bulanıklaştırma, kayıt, altyazı | Sonra |
 | PWA (telefonda ana ekrana ekle) | Sonra |
 
@@ -82,8 +83,8 @@ Alternatif (daha ileri ölçek): gateway'i Elixir/Phoenix ile yazmak (Discord'un
 | 0. Kurulum | ✅ | Next.js monorepo, Docker Compose: Postgres, Redis, LiveKit |
 | 1. Hesaplar | ✅ | Kayıt/giriş (e-posta veya kullanıcı adı), profil, isteğe bağlı Google |
 | 2. Meet akışı | ✅ | Ana sayfa, kalıcı/tek seferlik odalar, misafir girişi, katılmadan önce kontrol, görüşme ekranı |
-| 3. Gerçek ses ve görüntü | ⏳ sırada | LiveKit: oda token'ı, katılımcı ızgarası, konuşan göstergesi, ekran paylaşımının iletilmesi, sahne izinleri |
-| 4. Görüşme içi sohbet | | Herkese anlık iletim (LiveKit veri kanalı), kalıcı odalarda geçmiş |
+| 3. Gerçek ses ve görüntü | ✅ | LiveKit: giriş anahtarı, 16:9 ızgara (16'lık sayfalar), konuşan halkası, ekran paylaşımı, anlık sohbet, el kaldırma, sahne izinleri |
+| 4. Sohbet geçmişi | ⏳ sırada | Kalıcı odalarda mesajların veritabanında saklanması |
 | 5. Yayına alma | | Sunucu, alan adı, HTTPS, TURN; LiveKit kendi sunucumuzda mı / Cloud mu kararı |
 | 6. Cila | | PWA, bildirimler, gürültü engelleme, arka plan bulanıklaştırma |
 

@@ -1,0 +1,129 @@
+// İki kişilik gerçek görüşme testi (LiveKit üzerinden). Sahte kamera/mikrofon kullanır.
+// Önce: LiveKit (infra/livekit.local.yaml), pnpm build && pnpm start (port 3000).
+// Çalıştır: node e2e/call.e2e.cjs
+const { chromium } = require("playwright");
+const path = require("path");
+const D = path.join(__dirname, "../../../docs/");
+const BASE = "http://localhost:3000";
+let failed = 0;
+const ok = (c, m) => { console.log((c ? "GEÇTİ " : "KALDI ") + m); if (!c) failed++; };
+const tileOf = (page, name) => page.locator(`[data-participant]:has(span:text-is("${name}"))`);
+const remoteVideoPlays = (page) =>
+  page.waitForFunction(() => [...document.querySelectorAll("[data-participant] video")].some((v) => !v.classList.contains("-scale-x-100") && v.videoWidth > 0 && v.readyState >= 2), null, { timeout: 15000 });
+
+(async () => {
+  const b = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--auto-select-desktop-capture-source=Entire screen", "--autoplay-policy=no-user-gesture-required", "--use-file-for-fake-audio-capture=" + path.join(__dirname, "konusma.wav")] });
+  const opts = { viewport: { width: 1440, height: 860 }, deviceScaleFactor: 2, permissions: ["camera", "microphone"] };
+
+  // Oda sahibi
+  const host = await (await b.newContext(opts)).newPage();
+  await host.goto(BASE + "/kayit");
+  await host.fill("input[name=name]", "Emre Metin"); await host.fill("input[name=username]", "emre2");
+  await host.fill("input[name=email]", "emre2@example.com"); await host.fill("input[name=password]", "gizlisifre123");
+  await host.click("button:has-text('Kayıt ol')"); await host.waitForURL(BASE + "/");
+  await host.click("button:has-text('Yeni görüşme')"); await host.click("text=Kalıcı oda oluştur");
+  await host.fill("input[name=name]", "Proje Toplantısı"); await host.click("button:has-text('Oluştur')");
+  await host.waitForURL(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/);
+  const roomUrl = host.url();
+  await host.click("button:has-text('Şimdi katıl')");
+  await host.waitForSelector("text=Görüşmen hazır");
+  ok(true, "Oda sahibi LiveKit'e bağlandı");
+
+  // Misafir
+  const guest = await (await b.newContext(opts)).newPage();
+  await guest.goto(roomUrl);
+  await guest.fill("input[placeholder^='Diğerleri']", "Ayşe");
+  await guest.click("button:has-text('Şimdi katıl')");
+  await guest.waitForSelector("text=Ayşe (Sen)");
+
+  await tileOf(host, "Ayşe").waitFor({ timeout: 15000 });
+  await tileOf(guest, "Emre Metin").waitFor({ timeout: 15000 });
+  ok(true, "İki taraf da birbirinin kutucuğunu görüyor");
+  await remoteVideoPlays(host); await remoteVideoPlays(guest);
+  ok(true, "İki taraf da karşısının kamera görüntüsünü alıyor (video oynuyor)");
+  ok(!(await host.isVisible("text=Görüşmen hazır")), "İkinci kişi gelince 'Görüşmen hazır' kartı kapanıyor");
+  await host.waitForSelector("[role=status]:has-text('Ayşe katıldı')", { timeout: 5000 }).then(() => ok(true, "'Ayşe katıldı' bildirimi çıktı"), () => ok(false, "'Ayşe katıldı' bildirimi çıktı"));
+
+  // Konuşan göstergesi (sahte mikrofon sürekli bip sesi verir)
+  try {
+    await host.waitForSelector('[data-participant][data-speaking="true"]:has(span:text-is("Ayşe"))', { timeout: 10000 });
+    ok(true, "Karşı taraf konuşurken kutucuğunda yankı halkası yanıyor");
+  } catch { ok(false, "Karşı taraf konuşurken kutucuğunda yankı halkası yanıyor"); }
+  await host.waitForTimeout(800);
+  await host.screenshot({ path: D + "iki-kisi.png" });
+
+  // Mikrofonu kapatma karşı tarafa yansıyor
+  await host.click("[aria-label^='Mikrofonu kapat']");
+  await tileOf(guest, "Emre Metin").locator("[aria-label='Mikrofonu kapalı']").waitFor({ timeout: 8000 });
+  ok(true, "Sahibin mikrofonu kapatması misafirin ekranında görünüyor");
+
+  // Sohbet
+  await guest.click("[aria-label='Mesajlar']");
+  await guest.fill("input[aria-label=Mesaj]", "Merhaba Emre, sesin geliyor!");
+  await guest.press("input[aria-label=Mesaj]", "Enter");
+  await host.waitForSelector("[aria-label='Mesajlar'] span:text-is('1')", { timeout: 8000 });
+  ok(true, "Mesaj gelince sahibin Mesajlar butonunda okunmamış sayısı çıkıyor");
+  await host.click("[aria-label='Mesajlar']");
+  ok(await host.isVisible("text=Merhaba Emre, sesin geliyor!"), "Misafirin mesajı sahibe ulaştı");
+
+  // El kaldırma
+  await guest.click("[aria-label='El kaldır']");
+  await tileOf(host, "Ayşe").locator("text=Söz istiyor").waitFor({ timeout: 8000 });
+  ok(true, "Misafirin el kaldırması sahibin ekranında görünüyor");
+
+  // Ekran paylaşımı
+  try {
+    await host.click("[aria-label='Ekranını paylaş']");
+    await guest.waitForSelector("text=Emre Metin sunuyor", { timeout: 10000 });
+    ok(true, "Sahibin ekran paylaşımı misafire ulaştı");
+    await guest.waitForTimeout(1000);
+    await guest.screenshot({ path: D + "ekran-paylasimi.png" });
+    await host.click("[aria-label='Sunmayı durdur']");
+  } catch { console.log("ATLANDI Ekran paylaşımı bu ortamda denenemedi"); }
+
+  // Ayrılma
+  await guest.click("[aria-label='Görüşmeden ayrıl']");
+  await guest.waitForSelector("text=Görüşmeden ayrıldın");
+  await tileOf(host, "Ayşe").waitFor({ state: "detached", timeout: 10000 });
+  ok(true, "Misafir ayrılınca sahibin ekranından kutucuğu kalkıyor");
+  await host.click("[aria-label='Görüşmeden ayrıl']");
+  await host.waitForSelector("text=Görüşmeden ayrıldın");
+
+  // ── Sahne
+  await host.goto(BASE);
+  await host.click("button:has-text('Kalıcı oda')");
+  await host.fill("input[name=name]", "Cuma Sahnesi");
+  await host.click("button:has-text('Sahne')"); await host.click("button:has-text('Oluştur')");
+  await host.waitForURL(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/);
+  const stageUrl = host.url();
+  await host.click("button:has-text('Şimdi katıl')");
+  await host.waitForSelector("text=Emre Metin (Sen)");
+
+  const l = await (await b.newContext({ ...opts, permissions: [] })).newPage();
+  await l.goto(stageUrl);
+  await l.fill("input[placeholder^='Diğerleri']", "Dinleyici Can");
+  await l.click("button:has-text('Dinlemeye başla')");
+  await l.waitForSelector("[data-testid=listener-count]");
+  await host.waitForFunction(() => document.querySelector("[data-testid=listener-count]")?.textContent === "1", null, { timeout: 10000 });
+  ok(true, "Dinleyici sahneye katıldı, sahibin ekranında '1 kişi dinliyor'");
+  ok(!(await l.isVisible("[aria-label^='Mikrofonu']")), "Dinleyicide mikrofon/kamera butonu yok");
+  ok(!(await tileOf(host, "Dinleyici Can").count()), "Dinleyici sahnede kutucuk almıyor");
+  await remoteVideoPlays(l);
+  ok(true, "Dinleyici konuşmacının görüntüsünü alıyor");
+
+  await l.click("[aria-label='Söz iste']");
+  await host.click("[aria-label='Kişiler']");
+  await host.waitForSelector("[data-person] :text('Dinleyici Can')");
+  await host.click("[aria-label='Dinleyici Can konuşmacı yap']");
+  await l.waitForSelector("[aria-label^='Mikrofonu aç']", { timeout: 10000 });
+  ok(true, "Sahip söz verince dinleyiciye mikrofon/kamera butonları geldi");
+  ok(await l.isVisible("text=Söz verildi"), "Dinleyiciye 'Söz verildi' bildirimi çıktı");
+  await tileOf(host, "Dinleyici Can").waitFor({ timeout: 10000 });
+  ok(true, "Yeni konuşmacı sahnede kutucuk aldı");
+  await host.waitForTimeout(800);
+  await host.screenshot({ path: D + "sahne-soz-verildi.png" });
+
+  await b.close();
+  console.log(failed ? `\n${failed} test KALDI` : "\nTüm testler geçti");
+  process.exitCode = failed ? 1 : 0;
+})().catch((e) => { console.error(e); process.exit(1); });

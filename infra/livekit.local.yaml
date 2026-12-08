@@ -1,0 +1,16 @@
+# Docker olmadan, tek düğüm yerel geliştirme (Redis'siz). Anahtarlar yalnızca geliştirme içindir.
+# Not: LiveKit'i yalnızca 127.0.0.1'e bağlamayın. Kamera/mikrofon izni vermemiş tarayıcılar (ör. sahnedeki
+# dinleyiciler) yerel IP'lerini gizler ve loopback adresine WebRTC bağlantısı kuramaz.
+port: 7880
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  use_external_ip: false
+keys:
+  devkey: devsecret_change_me_in_production_please
+room:
+  max_participants: 0
+  empty_timeout: 300
+logging:
+  level: info
