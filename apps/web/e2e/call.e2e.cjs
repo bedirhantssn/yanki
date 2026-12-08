@@ -86,8 +86,54 @@ const remoteVideoPlays = (page) =>
   await guest.waitForSelector("text=Görüşmeden ayrıldın");
   await tileOf(host, "Ayşe").waitFor({ state: "detached", timeout: 10000 });
   ok(true, "Misafir ayrılınca sahibin ekranından kutucuğu kalkıyor");
+  // ── Sohbet geçmişi: sonradan gelen kişi eski mesajları görür
+  await host.click("[aria-label='Mesajlar']").catch(() => {});
+  if (!(await host.isVisible("input[aria-label=Mesaj]"))) await host.click("[aria-label='Mesajlar']");
+  await host.fill("input[aria-label=Mesaj]", "Toplantı notları: cuma teslim.");
+  await host.press("input[aria-label=Mesaj]", "Enter");
+  await host.waitForSelector("text=Toplantı notları: cuma teslim.");
+  const late = await (await b.newContext(opts)).newPage();
+  await late.goto(roomUrl);
+  await late.fill("input[placeholder^='Diğerleri']", "Zeynep");
+  await late.click("button:has-text('Şimdi katıl')");
+  await late.waitForSelector("text=Zeynep (Sen)");
+  await late.waitForTimeout(1500);
+  ok(!(await late.isVisible("[aria-label='Mesajlar'] span")), "Geçmiş mesajlar sonradan gelene 'okunmamış' olarak sayılmıyor");
+  await late.click("[aria-label='Mesajlar']");
+  await late.waitForSelector("text=Merhaba Emre, sesin geliyor!", { timeout: 8000 });
+  ok(await late.isVisible("text=Toplantı notları: cuma teslim."), "Sonradan katılan kişi önceki mesajları (ayrılmış misafirinki dahil) görüyor");
+  ok(await late.isVisible("text=mesajlar saklanır"), "Kalıcı odada 'mesajlar saklanır' notu görünüyor");
+  await late.fill("input[aria-label=Mesaj]", "Ben de geldim");
+  await late.press("input[aria-label=Mesaj]", "Enter");
+  await host.waitForSelector("text=Ben de geldim", { timeout: 8000 });
+  ok(true, "Yeni gelenin mesajı anında sahibe ulaşıyor");
+  await late.screenshot({ path: D + "sohbet-gecmisi.png" });
+
+  // ── Güvenlik: anahtarsız / yanlış anahtarla istek
+  const code = roomUrl.split("/").pop();
+  const noAuth = await late.evaluate(async (c) => (await fetch(`/api/rooms/${c}/messages`)).status, code);
+  ok(noAuth === 401, "Anahtarsız geçmiş isteği reddediliyor (401)");
+  const forged = await late.evaluate(async (c) => (await fetch(`/api/rooms/${c}/messages`, { method: "POST", headers: { authorization: "Bearer sahte.anahtar.x", "content-type": "application/json" }, body: JSON.stringify({ text: "sahte" }) })).status, code);
+  ok(forged === 401, "Sahte anahtarla mesaj gönderilemiyor (401)");
+  await late.click("[aria-label='Görüşmeden ayrıl']");
+
   await host.click("[aria-label='Görüşmeden ayrıl']");
   await host.waitForSelector("text=Görüşmeden ayrıldın");
+
+  // ── Tek seferlik görüşmede mesaj saklanmaz
+  await host.goto(BASE);
+  await host.click("button:has-text('Yeni görüşme')"); await host.click("text=Hemen başlat");
+  await host.waitForURL(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/);
+  const instantUrl = host.url();
+  await host.click("button:has-text('Şimdi katıl')"); await host.waitForSelector("text=Emre Metin (Sen)");
+  await host.click("[aria-label='Mesajlar']");
+  await host.fill("input[aria-label=Mesaj]", "Bu kaybolmalı"); await host.press("input[aria-label=Mesaj]", "Enter");
+  await host.waitForSelector("text=Bu kaybolmalı");
+  await host.click("[aria-label='Görüşmeden ayrıl']"); await host.waitForSelector("text=Görüşmeden ayrıldın");
+  await host.goto(instantUrl); await host.click("button:has-text('Şimdi katıl')"); await host.waitForSelector("text=Emre Metin (Sen)");
+  await host.click("[aria-label='Mesajlar']"); await host.waitForTimeout(1500);
+  ok(!(await host.isVisible("text=Bu kaybolmalı")), "Tek seferlik görüşmede mesajlar saklanmıyor");
+  await host.click("[aria-label='Görüşmeden ayrıl']"); await host.waitForSelector("text=Görüşmeden ayrıldın");
 
   // ── Sahne
   await host.goto(BASE);

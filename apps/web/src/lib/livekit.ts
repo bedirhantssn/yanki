@@ -1,5 +1,6 @@
 import "server-only";
-import { AccessToken, RoomServiceClient, TrackSource, type VideoGrant } from "livekit-server-sdk";
+import { CHAT_TOPIC } from "./chat-types";
+import { AccessToken, DataPacket_Kind, RoomServiceClient, TokenVerifier, TrackSource, type VideoGrant } from "livekit-server-sdk";
 
 function env(name: string) {
   const v = process.env[name];
@@ -59,4 +60,24 @@ export async function setSpeaker(roomName: string, identity: string, speaker: bo
       canUpdateMetadata: true,
     },
   });
+}
+
+/**
+ * Tarayıcının gönderdiği LiveKit anahtarını doğrular: kim olduğunu ve hangi odaya katılabildiğini döndürür.
+ * Anahtar yalnızca o katılımcıda olduğundan başkası adına istek yapılamaz.
+ */
+export async function verifyParticipant(token: string | null, roomName: string) {
+  if (!token) return null;
+  try {
+    const claims = await new TokenVerifier(env("LIVEKIT_API_KEY"), env("LIVEKIT_API_SECRET")).verify(token);
+    if (claims.video?.room !== roomName || !claims.video?.roomJoin || !claims.sub) return null;
+    return { identity: claims.sub, name: claims.name ?? "Katılımcı" };
+  } catch {
+    return null;
+  }
+}
+
+
+export async function broadcastChat(roomName: string, payload: unknown) {
+  await roomService().sendData(roomName, new TextEncoder().encode(JSON.stringify(payload)), DataPacket_Kind.RELIABLE, { topic: CHAT_TOPIC });
 }

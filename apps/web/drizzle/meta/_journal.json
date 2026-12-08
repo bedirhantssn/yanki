@@ -8,6 +8,13 @@
       "when": 1796747124829,
       "tag": "0000_round_the_twelve",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796748516817,
+      "tag": "0001_old_the_renegades",
+      "breakpoints": true
     }
   ]
 }

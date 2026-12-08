@@ -17,7 +17,7 @@ Discord, Google Meet ve Zoom incelenerek hazırlandı (Aralık 2026).
 | Sahne odası: sahip konuşur, diğerleri dinleyici; söz iste → sahip söz verir / geri alır | ✅ 3. adım |
 | Başkalarını görmek/duymak, konuşan göstergesi, giriş/çıkış bildirimleri (LiveKit) | ✅ 3. adım |
 | Görüşme içi sohbet herkese anlık iletilir | ✅ 3. adım |
-| Kalıcı odalarda sohbet geçmişinin saklanması | ⏳ 4. adım |
+| Kalıcı odalarda sohbet geçmişi (son 100 + "Daha eski mesajlar"); tek seferlik görüşmede saklanmaz | ✅ 4. adım |
 | Gürültü engelleme, arka plan bulanıklaştırma, kayıt, altyazı | Sonra |
 | PWA (telefonda ana ekrana ekle) | Sonra |
 
@@ -84,8 +84,8 @@ Alternatif (daha ileri ölçek): gateway'i Elixir/Phoenix ile yazmak (Discord'un
 | 1. Hesaplar | ✅ | Kayıt/giriş (e-posta veya kullanıcı adı), profil, isteğe bağlı Google |
 | 2. Meet akışı | ✅ | Ana sayfa, kalıcı/tek seferlik odalar, misafir girişi, katılmadan önce kontrol, görüşme ekranı |
 | 3. Gerçek ses ve görüntü | ✅ | LiveKit: giriş anahtarı, 16:9 ızgara (16'lık sayfalar), konuşan halkası, ekran paylaşımı, anlık sohbet, el kaldırma, sahne izinleri |
-| 4. Sohbet geçmişi | ⏳ sırada | Kalıcı odalarda mesajların veritabanında saklanması |
-| 5. Yayına alma | | Sunucu, alan adı, HTTPS, TURN; LiveKit kendi sunucumuzda mı / Cloud mu kararı |
+| 4. Sohbet geçmişi | ✅ | Mesajlar sunucu üzerinden: LiveKit anahtarıyla kimlik doğrulama, hız sınırı, kalıcı odada kayıt |
+| 5. Yayına alma | ⏳ sırada | Sunucu, alan adı, HTTPS, TURN; LiveKit kendi sunucumuzda mı / Cloud mu kararı |
 | 6. Cila | | PWA, bildirimler, gürültü engelleme, arka plan bulanıklaştırma |
 
 ## 8. Verilen kararlar

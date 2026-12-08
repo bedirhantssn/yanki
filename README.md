@@ -30,7 +30,7 @@ Kimliği ve gizli anahtarı `.env.local` içindeki `GOOGLE_CLIENT_ID` / `GOOGLE_
   - `src/app/[code]/page.tsx` — oda sayfası (`/abc-defg-hij`)
   - `src/components/meeting/` — katılmadan önce kontrol (`meeting.tsx`) ve LiveKit görüşme ekranı (`call.tsx`)
   - `src/lib/livekit.ts` — giriş anahtarı (token) ve rol izinleri (sahip / konuşmacı / dinleyici)
-  - `src/app/api/rooms/[code]/token` — odaya katılım anahtarı; `.../speakers` — sahnede söz verme
+  - `src/app/api/rooms/[code]/token` — odaya katılım anahtarı; `.../speakers` — sahnede söz verme; `.../messages` — sohbet (gönder + geçmiş)
   - `src/proxy.ts` — giriş yapmış kullanıcıyı giriş/kayıt sayfasından uzaklaştırır
   - `e2e/flow.e2e.cjs` — tek kişilik akış testi; `e2e/call.e2e.cjs` — iki/üç kişilik gerçek görüşme testi
 - `infra/` — Docker Compose ve LiveKit ayarları

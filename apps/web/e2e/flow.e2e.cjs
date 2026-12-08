@@ -71,7 +71,8 @@ const ok = (c, m) => { console.log((c ? "GEÇTİ " : "KALDI ") + m); if (!c) fai
   await p.click("[aria-label='Mesajlar']");
   await p.fill("input[aria-label=Mesaj]", "Merhaba, herkes beni duyuyor mu?");
   await p.press("input[aria-label=Mesaj]", "Enter");
-  ok(await p.isVisible("text=Merhaba, herkes beni duyuyor mu?"), "Görüşme içi mesaj gönderiliyor");
+  await p.waitForSelector("text=Merhaba, herkes beni duyuyor mu?", { timeout: 8000 });
+  ok(true, "Görüşme içi mesaj gönderiliyor");
   await p.click("[aria-label='Görüşme bilgileri']");
   await p.click("button:has(span.font-mono)");
   ok((await p.evaluate(() => navigator.clipboard.readText())) === roomUrl, "Bağlantı panoya doğru kopyalanıyor");

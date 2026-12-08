@@ -81,6 +81,7 @@ export const roomMessage = pgTable("room_message", {
   roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
   authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
   authorName: text("author_name").notNull(),
+  authorIdentity: text("author_identity").notNull(), // LiveKit kimliği (misafirde guest_…)
   content: text("content").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("room_message_room_time_idx").on(t.roomId, t.createdAt)]);

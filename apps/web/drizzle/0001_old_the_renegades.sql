@@ -1,0 +1,1 @@
+ALTER TABLE "room_message" ADD COLUMN "author_identity" text NOT NULL;

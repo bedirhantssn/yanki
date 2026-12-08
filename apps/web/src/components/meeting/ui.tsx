@@ -58,4 +58,9 @@ export function useClock() {
   );
 }
 
-export const timeOf = (ts: number) => new Date(ts).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+/** Bugünse yalnızca saat, değilse "8 Ara 16:44". */
+export const timeOf = (ts: number) => {
+  const d = new Date(ts);
+  const today = new Date().toDateString() === d.toDateString();
+  return d.toLocaleString("tr-TR", today ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+};

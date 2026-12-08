@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  LiveKitRoom, RoomAudioRenderer, useChat, useConnectionState, useLocalParticipant, useLocalParticipantPermissions,
+  LiveKitRoom, RoomAudioRenderer, useConnectionState, useDataChannel, useLocalParticipant, useLocalParticipantPermissions,
   useParticipantAttributes, useParticipants, useRoomContext, useTracks, type TrackReferenceOrPlaceholder,
 } from "@livekit/components-react";
 import { ConnectionState, RoomEvent, Track, type Participant } from "livekit-client";
@@ -14,6 +14,7 @@ import { Avatar } from "../avatar";
 import { ParticipantTile } from "./participant-tile";
 import { CircleBtn, CopyLink, PanelBtn, timeOf, useClock, useLink } from "./ui";
 import type { MeetingRoom } from "./meeting";
+import { CHAT_TOPIC, type ChatMessage } from "@/lib/chat-types";
 
 export type Join = {
   token: string; url: string; identity: string; role: "owner" | "speaker" | "listener";
@@ -57,10 +58,9 @@ function CallUI({ room, join, onLeaveClick }: { room: MeetingRoom; join: Join; o
   const participants = useParticipants();
   const { attributes } = useParticipantAttributes({ participant: localParticipant });
   const hand = attributes?.hand === "1";
-  const { chatMessages, send } = useChat();
+  const chat = useRoomChat(room.code, join.token);
 
   const [panel, setPanel] = useState<Panel>(null);
-  const [seen, setSeen] = useState(0);
   const [page, setPage] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [welcomeClosed, setWelcomeClosed] = useState(false);
@@ -128,11 +128,10 @@ function CallUI({ room, join, onLeaveClick }: { room: MeetingRoom; join: Join; o
   const curPage = Math.min(page, pages - 1);
   const visible = tiles.slice(curPage * PAGE, curPage * PAGE + PAGE);
 
-  const others = chatMessages.filter((m) => m.from?.identity !== localParticipant.identity).length;
-  const unread = panel === "chat" ? 0 : Math.max(0, others - seen);
-  // Sohbet paneli açılırken ve kapanırken okunmuş sayısını güncelle
+  const unread = panel === "chat" ? 0 : chat.messages.filter((m) => m.identity !== localParticipant.identity && m.ts > chat.seenTs).length;
+  // Sohbet paneli açılırken ve kapanırken "okundu" işaretini güncelle
   const changePanel = (next: Panel) => {
-    if (panel === "chat" || next === "chat") setSeen(others);
+    if (panel === "chat" || next === "chat") chat.markSeen();
     setPanel(next);
   };
   const openPanel = (p: Panel) => changePanel(panel === p ? null : p);
@@ -212,11 +211,14 @@ function CallUI({ room, join, onLeaveClick }: { room: MeetingRoom; join: Join; o
             </div>
             {panel === "chat" && (
               <ChatPanel
-                messages={chatMessages.map((m) => ({
-                  id: m.id, text: m.message, time: timeOf(m.timestamp),
-                  mine: m.from?.identity === localParticipant.identity, author: m.from?.name || "Biri",
+                messages={chat.messages.map((m) => ({
+                  id: m.id, text: m.text, time: timeOf(m.ts), mine: m.identity === localParticipant.identity, author: m.name,
                 }))}
-                onSend={(t) => send(t)}
+                persistent={room.persistent}
+                loading={chat.loading}
+                more={chat.more}
+                onLoadMore={chat.loadMore}
+                onSend={async (t) => { const err = await chat.send(t); if (err) flash(err); return !err; }}
               />
             )}
             {panel === "people" && (
@@ -322,18 +324,28 @@ function PageBtn({ side, disabled, onClick }: { side: "left" | "right"; disabled
 
 type Msg = { id: string; author: string; text: string; time: string; mine: boolean };
 
-function ChatPanel({ messages, onSend }: { messages: Msg[]; onSend: (t: string) => void }) {
+function ChatPanel({ messages, onSend, persistent, loading, more, onLoadMore }: {
+  messages: Msg[]; onSend: (t: string) => Promise<boolean>; persistent: boolean; loading: boolean; more: boolean; onLoadMore: () => void;
+}) {
   const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const lastId = messages.at(-1)?.id;
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length]);
+  }, [lastId]);
   return (
     <>
       <div className="flex-1 space-y-4 overflow-y-auto px-5">
         <p className="rounded-xl bg-surface-2 p-3 text-center text-xs text-muted">
-          Mesajlar yalnızca görüşmedeki kişilere görünür ve görüşme bitince silinir.
+          {persistent
+            ? "Bu kalıcı bir oda: mesajlar saklanır, odaya sonradan katılanlar da görür."
+            : "Mesajlar yalnızca görüşmedeki kişilere görünür ve görüşme bitince silinir."}
         </p>
+        {loading && <p className="flex items-center justify-center gap-2 text-xs text-muted"><Loader2 size={14} className="animate-spin" /> Geçmiş yükleniyor…</p>}
+        {more && !loading && (
+          <button onClick={onLoadMore} className="w-full rounded-lg py-1.5 text-xs text-primary hover:bg-primary/10">Daha eski mesajlar</button>
+        )}
         {messages.map((m) => (
           <div key={m.id}>
             <div className="flex items-baseline gap-2 text-sm">
@@ -346,11 +358,19 @@ function ChatPanel({ messages, onSend }: { messages: Msg[]; onSend: (t: string) 
         <div ref={end} />
       </div>
       <form
-        onSubmit={(e) => { e.preventDefault(); if (draft.trim()) { onSend(draft.trim()); setDraft(""); } }}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const t = draft.trim();
+          if (!t || sending) return;
+          setSending(true);
+          setDraft("");
+          if (!(await onSend(t))) setDraft(t); // gönderilemezse yazılanı geri koy
+          setSending(false);
+        }}
         className="m-3 flex items-center gap-2 rounded-full bg-surface-2 px-4 focus-within:ring-2 focus-within:ring-primary/40"
       >
         <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} placeholder="Mesaj gönder" aria-label="Mesaj" className="flex-1 bg-transparent py-3 text-sm outline-none placeholder:text-muted" />
-        <button disabled={!draft.trim()} aria-label="Gönder" className="text-primary disabled:text-muted"><Send size={18} /></button>
+        <button disabled={!draft.trim() || sending} aria-label="Gönder" className="text-primary disabled:text-muted"><Send size={18} /></button>
       </form>
     </>
   );
@@ -405,4 +425,67 @@ function PeoplePanel({ participants, stage, amOwner, isSpeaker, onSetSpeaker }: 
       )}
     </div>
   );
+}
+
+/**
+ * Oda sohbeti: geçmişi sunucudan yükler, yeni mesajları sunucu üzerinden gönderir
+ * (sunucu kimliği LiveKit anahtarıyla doğrular, kalıcı odada kaydeder) ve LiveKit veri kanalından dinler.
+ */
+function useRoomChat(code: string, token: string) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [more, setMore] = useState(false);
+  const [seenTs, setSeenTs] = useState(0);
+  const auth = useMemo(() => ({ authorization: `Bearer ${token}` }), [token]);
+
+  const merge = (incoming: ChatMessage[]) =>
+    setMessages((cur) => {
+      const ids = new Set(cur.map((m) => m.id));
+      const add = incoming.filter((m) => !ids.has(m.id));
+      return add.length ? [...cur, ...add].sort((a, b) => a.ts - b.ts) : cur;
+    });
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/rooms/${code}/messages`, { headers: auth })
+      .then((r) => (r.ok ? r.json() : { messages: [] }))
+      .then((d: { messages: ChatMessage[]; more?: boolean }) => {
+        if (cancelled) return;
+        merge(d.messages);
+        setMore(!!d.more);
+        // Geçmiş "okunmamış" sayılmaz
+        setSeenTs(d.messages.at(-1)?.ts ?? 0);
+      })
+      .finally(() => !cancelled && setLoading(false));
+    return () => { cancelled = true; };
+  }, [code, auth]);
+
+  useDataChannel(CHAT_TOPIC, (msg) => {
+    try { merge([JSON.parse(new TextDecoder().decode(msg.payload)) as ChatMessage]); } catch { /* bozuk paket */ }
+  });
+
+  const loadMore = async () => {
+    const oldest = messages[0]?.ts;
+    if (!oldest) return;
+    const r = await fetch(`/api/rooms/${code}/messages?before=${oldest}`, { headers: auth });
+    if (!r.ok) return;
+    const d: { messages: ChatMessage[]; more?: boolean } = await r.json();
+    merge(d.messages);
+    setMore(!!d.more);
+  };
+
+  const send = async (text: string): Promise<string | null> => {
+    const r = await fetch(`/api/rooms/${code}/messages`, {
+      method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ text }),
+    }).catch(() => null);
+    if (!r) return "Mesaj gönderilemedi";
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return d.error ?? "Mesaj gönderilemedi";
+    merge([d.message]);
+    return null;
+  };
+
+  const markSeen = () => setSeenTs(messages.at(-1)?.ts ?? Date.now());
+
+  return { messages, loading, more, loadMore, send, seenTs, markSeen };
 }
