@@ -1,5 +1,5 @@
 {
-  "id": "dc97adc5-9df5-4d7e-a7c0-42eb481b0daf",
+  "id": "a41cde3b-903a-49cb-b7c5-f31302b0c52a",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -127,8 +127,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.channel": {
-      "name": "channel",
+    "public.room": {
+      "name": "room",
       "schema": "",
       "columns": {
         "id": {
@@ -137,8 +137,8 @@
           "primaryKey": true,
           "notNull": true
         },
-        "server_id": {
-          "name": "server_id",
+        "code": {
+          "name": "code",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -151,18 +151,24 @@
         },
         "kind": {
           "name": "kind",
-          "type": "channel_kind",
+          "type": "room_kind",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
-          "default": "'text'"
+          "default": "'meeting'"
         },
-        "position": {
-          "name": "position",
-          "type": "integer",
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "persistent": {
+          "name": "persistent",
+          "type": "boolean",
           "primaryKey": false,
           "notNull": true,
-          "default": 0
+          "default": true
         },
         "created_at": {
           "name": "created_at",
@@ -173,11 +179,11 @@
         }
       },
       "indexes": {
-        "channel_server_idx": {
-          "name": "channel_server_idx",
+        "room_owner_idx": {
+          "name": "room_owner_idx",
           "columns": [
             {
-              "expression": "server_id",
+              "expression": "owner_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -190,12 +196,12 @@
         }
       },
       "foreignKeys": {
-        "channel_server_id_server_id_fk": {
-          "name": "channel_server_id_server_id_fk",
-          "tableFrom": "channel",
-          "tableTo": "server",
+        "room_owner_id_user_id_fk": {
+          "name": "room_owner_id_user_id_fk",
+          "tableFrom": "room",
+          "tableTo": "user",
           "columnsFrom": [
-            "server_id"
+            "owner_id"
           ],
           "columnsTo": [
             "id"
@@ -205,336 +211,21 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.friendship": {
-      "name": "friendship",
-      "schema": "",
-      "columns": {
-        "requester_id": {
-          "name": "requester_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "addressee_id": {
-          "name": "addressee_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "friendship_pair_idx": {
-          "name": "friendship_pair_idx",
+      "uniqueConstraints": {
+        "room_code_unique": {
+          "name": "room_code_unique",
+          "nullsNotDistinct": false,
           "columns": [
-            {
-              "expression": "addressee_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "requester_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "friendship_requester_id_user_id_fk": {
-          "name": "friendship_requester_id_user_id_fk",
-          "tableFrom": "friendship",
-          "tableTo": "user",
-          "columnsFrom": [
-            "requester_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "friendship_addressee_id_user_id_fk": {
-          "name": "friendship_addressee_id_user_id_fk",
-          "tableFrom": "friendship",
-          "tableTo": "user",
-          "columnsFrom": [
-            "addressee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "friendship_requester_id_addressee_id_pk": {
-          "name": "friendship_requester_id_addressee_id_pk",
-          "columns": [
-            "requester_id",
-            "addressee_id"
+            "code"
           ]
         }
       },
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.invite": {
-      "name": "invite",
-      "schema": "",
-      "columns": {
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "server_id": {
-          "name": "server_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "creator_id": {
-          "name": "creator_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "max_uses": {
-          "name": "max_uses",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "uses": {
-          "name": "uses",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "invite_server_id_server_id_fk": {
-          "name": "invite_server_id_server_id_fk",
-          "tableFrom": "invite",
-          "tableTo": "server",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "invite_creator_id_user_id_fk": {
-          "name": "invite_creator_id_user_id_fk",
-          "tableFrom": "invite",
-          "tableTo": "user",
-          "columnsFrom": [
-            "creator_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.member": {
-      "name": "member",
-      "schema": "",
-      "columns": {
-        "server_id": {
-          "name": "server_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "nickname": {
-          "name": "nickname",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "joined_at": {
-          "name": "joined_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "member_user_idx": {
-          "name": "member_user_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "member_server_id_server_id_fk": {
-          "name": "member_server_id_server_id_fk",
-          "tableFrom": "member",
-          "tableTo": "server",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "member_user_id_user_id_fk": {
-          "name": "member_user_id_user_id_fk",
-          "tableFrom": "member",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "member_server_id_user_id_pk": {
-          "name": "member_server_id_user_id_pk",
-          "columns": [
-            "server_id",
-            "user_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.member_role": {
-      "name": "member_role",
-      "schema": "",
-      "columns": {
-        "server_id": {
-          "name": "server_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "role_id": {
-          "name": "role_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "member_role_role_id_role_id_fk": {
-          "name": "member_role_role_id_role_id_fk",
-          "tableFrom": "member_role",
-          "tableTo": "role",
-          "columnsFrom": [
-            "role_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "member_role_server_id_user_id_role_id_pk": {
-          "name": "member_role_server_id_user_id_role_id_pk",
-          "columns": [
-            "server_id",
-            "user_id",
-            "role_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.message": {
-      "name": "message",
+    "public.room_message": {
+      "name": "room_message",
       "schema": "",
       "columns": {
         "id": {
@@ -543,14 +234,20 @@
           "primaryKey": true,
           "notNull": true
         },
-        "channel_id": {
-          "name": "channel_id",
+        "room_id": {
+          "name": "room_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
         "author_id": {
           "name": "author_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "author_name": {
+          "name": "author_name",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -561,12 +258,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "edited_at": {
-          "name": "edited_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -576,11 +267,11 @@
         }
       },
       "indexes": {
-        "message_channel_time_idx": {
-          "name": "message_channel_time_idx",
+        "room_message_room_time_idx": {
+          "name": "room_message_room_time_idx",
           "columns": [
             {
-              "expression": "channel_id",
+              "expression": "room_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -599,12 +290,12 @@
         }
       },
       "foreignKeys": {
-        "message_channel_id_channel_id_fk": {
-          "name": "message_channel_id_channel_id_fk",
-          "tableFrom": "message",
-          "tableTo": "channel",
+        "room_message_room_id_room_id_fk": {
+          "name": "room_message_room_id_room_id_fk",
+          "tableFrom": "room_message",
+          "tableTo": "room",
           "columnsFrom": [
-            "channel_id"
+            "room_id"
           ],
           "columnsTo": [
             "id"
@@ -612,9 +303,9 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "message_author_id_user_id_fk": {
-          "name": "message_author_id_user_id_fk",
-          "tableFrom": "message",
+        "room_message_author_id_user_id_fk": {
+          "name": "room_message_author_id_user_id_fk",
+          "tableFrom": "room_message",
           "tableTo": "user",
           "columnsFrom": [
             "author_id"
@@ -622,7 +313,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -632,57 +323,73 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.role": {
-      "name": "role",
+    "public.room_visit": {
+      "name": "room_visit",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "server_id": {
-          "name": "server_id",
+        "room_id": {
+          "name": "room_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "name": {
-          "name": "name",
+        "user_id": {
+          "name": "user_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "color": {
-          "name": "color",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "permissions": {
-          "name": "permissions",
-          "type": "text",
+        "last_joined_at": {
+          "name": "last_joined_at",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": true,
-          "default": "'0'"
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
+          "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "room_visit_user_idx": {
+          "name": "room_visit_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "last_joined_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
-        "role_server_id_server_id_fk": {
-          "name": "role_server_id_server_id_fk",
-          "tableFrom": "role",
-          "tableTo": "server",
+        "room_visit_room_id_room_id_fk": {
+          "name": "room_visit_room_id_room_id_fk",
+          "tableFrom": "room_visit",
+          "tableTo": "room",
           "columnsFrom": [
-            "server_id"
+            "room_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "room_visit_user_id_user_id_fk": {
+          "name": "room_visit_user_id_user_id_fk",
+          "tableFrom": "room_visit",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
           ],
           "columnsTo": [
             "id"
@@ -691,65 +398,15 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.server": {
-      "name": "server",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "icon": {
-          "name": "icon",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "owner_id": {
-          "name": "owner_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+      "compositePrimaryKeys": {
+        "room_visit_room_id_user_id_pk": {
+          "name": "room_visit_room_id_user_id_pk",
+          "columns": [
+            "room_id",
+            "user_id"
+          ]
         }
       },
-      "indexes": {},
-      "foreignKeys": {
-        "server_owner_id_user_id_fk": {
-          "name": "server_owner_id_user_id_fk",
-          "tableFrom": "server",
-          "tableTo": "user",
-          "columnsFrom": [
-            "owner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -1001,12 +658,11 @@
     }
   },
   "enums": {
-    "public.channel_kind": {
-      "name": "channel_kind",
+    "public.room_kind": {
+      "name": "room_kind",
       "schema": "public",
       "values": [
-        "text",
-        "voice",
+        "meeting",
         "stage"
       ]
     }

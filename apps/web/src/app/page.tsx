@@ -1,32 +1,25 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
-import { AppShell } from "@/components/app-shell";
-import { LogoMark } from "@/components/logo";
+import { Home } from "@/components/home";
+import { Splash } from "@/components/splash";
 import { getSession } from "@/lib/session";
+import { listMyRooms } from "@/lib/rooms";
 
-export default function Home() {
+export default function Page() {
   return (
     <Suspense fallback={<Splash />}>
-      <App />
+      <HomeLoader />
     </Suspense>
   );
 }
 
-async function App() {
+async function HomeLoader() {
   const session = await getSession();
-  if (!session) redirect("/giris");
-  const u = session.user;
+  const u = session?.user;
+  const rooms = u ? await listMyRooms(u.id) : [];
   return (
-    <AppShell
-      me={{ id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null }}
+    <Home
+      me={u ? { id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null } : null}
+      rooms={rooms.map((r) => ({ id: r.id, code: r.code, name: r.name, kind: r.kind, mine: r.mine }))}
     />
-  );
-}
-
-function Splash() {
-  return (
-    <div className="flex h-full items-center justify-center">
-      <div className="animate-pulse"><LogoMark size={56} /></div>
-    </div>
   );
 }

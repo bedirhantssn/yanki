@@ -1,0 +1,47 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import type { Metadata } from "next";
+import { Meeting } from "@/components/meeting/meeting";
+import { Splash } from "@/components/splash";
+import { Logo } from "@/components/logo";
+import { getSession } from "@/lib/session";
+import { getRoomByCode, recordVisit } from "@/lib/rooms";
+
+export const metadata: Metadata = { title: "Görüşme — Yankı" };
+
+export default function RoomPage({ params }: PageProps<"/[code]">) {
+  return (
+    <Suspense fallback={<Splash />}>
+      <RoomLoader params={params} />
+    </Suspense>
+  );
+}
+
+async function RoomLoader({ params }: { params: PageProps<"/[code]">["params"] }) {
+  const { code } = await params;
+  const [room, session] = await Promise.all([getRoomByCode(code), getSession()]);
+  if (!room) return <RoomNotFound code={code} />;
+
+  const u = session?.user;
+  if (u) await recordVisit(room.id, u.id);
+
+  return (
+    <Meeting
+      room={{ code: room.code, name: room.name, kind: room.kind, isOwner: u?.id === room.ownerId, persistent: room.persistent }}
+      me={u ? { id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null } : null}
+    />
+  );
+}
+
+function RoomNotFound({ code }: { code: string }) {
+  return (
+    <div className="flex min-h-full flex-col items-center justify-center gap-6 p-6 text-center">
+      <Logo />
+      <h1 className="text-3xl font-bold">Bu görüşme bulunamadı</h1>
+      <p className="max-w-md text-muted">
+        <span className="font-mono">{decodeURIComponent(code).slice(0, 40)}</span> kodlu bir oda yok. Kodu kontrol et ya da yeni bir görüşme başlat.
+      </p>
+      <Link href="/" className="rounded-full brand-gradient px-6 py-2.5 font-semibold text-white hover:brightness-110">Ana sayfaya dön</Link>
+    </div>
+  );
+}

@@ -1,6 +1,6 @@
 # Yankı
 
-Topluluklar, sesli kanallar ve sınırsız görüntülü odalar. Ayrıntılı plan: [PLAN.md](PLAN.md)
+İndirmeden, kurulumsuz: bağlantıyla görüntülü ve sesli görüşme. Kalıcı odalar ve sınırsız dinleyicili sahne. Ayrıntılı plan: [PLAN.md](PLAN.md)
 
 ## Çalıştırma
 
@@ -24,7 +24,17 @@ Kimliği ve gizli anahtarı `.env.local` içindeki `GOOGLE_CLIENT_ID` / `GOOGLE_
 - `apps/web` — Next.js + Tailwind arayüzü
   - `src/lib/auth.ts` — Better Auth (e-posta/kullanıcı adı + şifre, Google)
   - `src/db/schema.ts` — Drizzle veritabanı şeması
-  - `src/proxy.ts` — girişsiz kullanıcıyı `/giris` sayfasına yönlendirir
-  - `e2e/auth.e2e.cjs` — giriş akışı tarayıcı testi
+  - `src/lib/rooms.ts` — oda kodu üretme, oda oluşturma/listeleme
+  - `src/app/[code]/page.tsx` — oda sayfası (`/abc-defg-hij`)
+  - `src/components/meeting/` — katılmadan önce kontrol ve görüşme ekranı
+  - `src/proxy.ts` — giriş yapmış kullanıcıyı giriş/kayıt sayfasından uzaklaştırır
+  - `e2e/flow.e2e.cjs` — uçtan uca tarayıcı testi (sahte kamera/mikrofonla)
 - `infra/` — Docker Compose ve LiveKit ayarları
 - `docs/` — ekran görüntüleri
+
+## Test
+
+```bash
+cd apps/web && pnpm build && pnpm start   # ayrı terminalde
+node e2e/flow.e2e.cjs                     # boş veritabanı bekler
+```

@@ -1,12 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { Logo } from "./logo";
 import { signIn, signUp } from "@/lib/auth-client";
 
 type Mode = "login" | "register";
+
+/** Girişten sonra dönülecek sayfa (?next=/abc-defg-hij). Yalnızca site içi yollar kabul edilir. */
+function nextPath() {
+  if (typeof window === "undefined") return "/";
+  const n = new URLSearchParams(window.location.search).get("next") ?? "/";
+  return n.startsWith("/") && !n.startsWith("//") ? n : "/";
+}
+/** Giriş ⇄ kayıt bağlantısında ?next= korunur. Sunucuda boş döner (hidrasyon uyumu için). */
+function useNextQuery() {
+  return useSyncExternalStore(
+    () => () => {},
+    () => {
+      const n = new URLSearchParams(window.location.search).get("next");
+      return n ? `?next=${encodeURIComponent(n)}` : "";
+    },
+    () => "",
+  );
+}
 
 const errorText: Record<string, string> = {
   INVALID_EMAIL_OR_PASSWORD: "E-posta veya şifre hatalı.",
@@ -21,6 +39,7 @@ const errorText: Record<string, string> = {
 };
 
 export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled: boolean }) {
+  const nextQuery = useNextQuery();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,8 +69,8 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled: b
       return;
     }
     // Oturum değişti: istemci önbelleğinde eski yönlendirme kalmasın diye tam yükleme
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- bilinçli tam yükleme
-    window.location.assign("/");
+    // Oturum değişti: tam yükleme (istemci önbelleğinde eski yönlendirme kalmasın)
+    window.location.assign(nextPath());
   }
 
   return (
@@ -95,7 +114,7 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled: b
             </div>
             <button
               type="button"
-              onClick={() => signIn.social({ provider: "google", callbackURL: "/" })}
+              onClick={() => signIn.social({ provider: "google", callbackURL: nextPath() })}
               className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 py-2.5 font-medium hover:bg-surface-3"
             >
               <GoogleIcon /> Google ile devam et
@@ -105,9 +124,9 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled: b
 
         <p className="mt-6 text-center text-sm text-muted">
           {mode === "login" ? (
-            <>Hesabın yok mu? <Link href="/kayit" className="font-medium text-primary hover:underline">Kayıt ol</Link></>
+            <>Hesabın yok mu? <Link href={`/kayit${nextQuery}`} className="font-medium text-primary hover:underline">Kayıt ol</Link></>
           ) : (
-            <>Zaten hesabın var mı? <Link href="/giris" className="font-medium text-primary hover:underline">Giriş yap</Link></>
+            <>Zaten hesabın var mı? <Link href={`/giris${nextQuery}`} className="font-medium text-primary hover:underline">Giriş yap</Link></>
           )}
         </p>
       </div>

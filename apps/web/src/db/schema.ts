@@ -1,5 +1,5 @@
 import {
-  pgTable, text, timestamp, boolean, integer, pgEnum, primaryKey, index, uniqueIndex,
+  pgTable, text, timestamp, boolean, pgEnum, primaryKey, index,
 } from "drizzle-orm/pg-core";
 
 // ── Kimlik doğrulama tabloları (Better Auth'un beklediği yapı) ─────────────
@@ -53,74 +53,34 @@ export const verification = pgTable("verification", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-// ── Uygulama tabloları (2. ve 3. adımda kullanılacak) ──────────────────────
+// ── Uygulama tabloları (Meet tarzı odalar) ──────────────────────────────────
 
-export const channelKind = pgEnum("channel_kind", ["text", "voice", "stage"]);
+// meeting: herkes konuşabilir · stage: birkaç konuşmacı, sınırsız dinleyici
+export const roomKind = pgEnum("room_kind", ["meeting", "stage"]);
 
-export const server = pgTable("server", {
+export const room = pgTable("room", {
   id: text("id").primaryKey(),
+  code: text("code").notNull().unique(),          // abc-defg-hij (bağlantıdaki kod)
   name: text("name").notNull(),
-  icon: text("icon"),
-  ownerId: text("owner_id").notNull().references(() => user.id),
+  kind: roomKind("kind").notNull().default("meeting"),
+  ownerId: text("owner_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  persistent: boolean("persistent").notNull().default(true), // kalıcı oda mı, tek seferlik mi
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (t) => [index("room_owner_idx").on(t.ownerId)]);
 
-export const member = pgTable("member", {
-  serverId: text("server_id").notNull().references(() => server.id, { onDelete: "cascade" }),
+// Hesabı olan kullanıcının katıldığı odalar ("Odalarım" listesi için)
+export const roomVisit = pgTable("room_visit", {
+  roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  nickname: text("nickname"),
-  joinedAt: timestamp("joined_at").notNull().defaultNow(),
-}, (t) => [primaryKey({ columns: [t.serverId, t.userId] }), index("member_user_idx").on(t.userId)]);
+  lastJoinedAt: timestamp("last_joined_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.roomId, t.userId] }), index("room_visit_user_idx").on(t.userId, t.lastJoinedAt)]);
 
-export const role = pgTable("role", {
+// Odadaki yazılı sohbet (kalıcı odalarda geçmiş saklanır). Misafirlerin hesabı yok: ad metin olarak tutulur.
+export const roomMessage = pgTable("room_message", {
   id: text("id").primaryKey(),
-  serverId: text("server_id").notNull().references(() => server.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  color: text("color"),
-  permissions: text("permissions").notNull().default("0"), // bit maskesi (bigint metin olarak)
-  position: integer("position").notNull().default(0),
-});
-
-export const memberRole = pgTable("member_role", {
-  serverId: text("server_id").notNull(),
-  userId: text("user_id").notNull(),
-  roleId: text("role_id").notNull().references(() => role.id, { onDelete: "cascade" }),
-}, (t) => [primaryKey({ columns: [t.serverId, t.userId, t.roleId] })]);
-
-export const channel = pgTable("channel", {
-  id: text("id").primaryKey(),
-  serverId: text("server_id").notNull().references(() => server.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  kind: channelKind("kind").notNull().default("text"),
-  position: integer("position").notNull().default(0),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (t) => [index("channel_server_idx").on(t.serverId)]);
-
-export const message = pgTable("message", {
-  id: text("id").primaryKey(),
-  channelId: text("channel_id").notNull().references(() => channel.id, { onDelete: "cascade" }),
-  authorId: text("author_id").notNull().references(() => user.id),
+  roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
+  authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+  authorName: text("author_name").notNull(),
   content: text("content").notNull(),
-  editedAt: timestamp("edited_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (t) => [index("message_channel_time_idx").on(t.channelId, t.createdAt)]);
-
-export const invite = pgTable("invite", {
-  code: text("code").primaryKey(),
-  serverId: text("server_id").notNull().references(() => server.id, { onDelete: "cascade" }),
-  creatorId: text("creator_id").notNull().references(() => user.id),
-  maxUses: integer("max_uses"),
-  uses: integer("uses").notNull().default(0),
-  expiresAt: timestamp("expires_at"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
-
-export const friendship = pgTable("friendship", {
-  requesterId: text("requester_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  addresseeId: text("addressee_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  status: text("status").notNull().default("pending"), // pending | accepted | blocked
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (t) => [
-  primaryKey({ columns: [t.requesterId, t.addresseeId] }),
-  uniqueIndex("friendship_pair_idx").on(t.addresseeId, t.requesterId),
-]);
+}, (t) => [index("room_message_room_time_idx").on(t.roomId, t.createdAt)]);

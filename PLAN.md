@@ -2,20 +2,23 @@
 
 Discord, Google Meet ve Zoom incelenerek hazırlandı (Aralık 2026).
 
-## 1. Ürün kapsamı (ilk sürüm / MVP)
+## 1. Ürün kapsamı — Meet tarzı, kalıcı odalı
 
-| Özellik | Kaynak ilham | MVP'de? |
-|---|---|---|
-| Hesap, giriş (e-posta + Google ile giriş) | Hepsi | Evet |
-| Sunucular (topluluklar) ve kanallar | Discord | Evet |
-| Yazılı mesajlaşma (gerçek zamanlı, geçmiş) | Discord | Evet |
-| Sesli kanal: tıkla-katıl, kim konuşuyor göstergesi | Discord | Evet |
-| Görüntülü görüşme ve ekran paylaşımı | Meet / Zoom | Evet |
-| Davet bağlantısı ile katılma | Meet | Evet |
-| Arkadaşlar, DM, çevrimiçi durumu (presence) | Discord | Evet |
-| Roller ve izinler | Discord | Basit hali |
-| Gürültü engelleme, bekleme odası, kayıt, altyazı | Meet / Zoom | Sonra |
-| Mobil uygulama | Hepsi | Sonra (PWA ile başla) |
+> **Yön değişikliği (8 Aralık 2026):** Discord'a çok benzediği için Discord tarzı sunucu/kanal yapısı bırakıldı.
+> Temel Google Meet: indirme yok, bağlantıyla katıl, misafirler hesapsız girer. Discord'dan yalnızca **kalıcı odalar** fikri alındı.
+
+| Özellik | Durum |
+|---|---|
+| Ana sayfa: "Yeni görüşme" (hemen başlat / kalıcı oda), "Kodla katıl", "Odalarım" | ✅ 2. adım |
+| Oda bağlantısı `abc-defg-hij`, tam bağlantı yapıştırınca da çalışır | ✅ 2. adım |
+| Misafir katılımı (yalnızca ad) | ✅ 2. adım |
+| Katılmadan önce kontrol: kamera önizleme, mikrofon seviyesi, cihaz seçimi | ✅ 2. adım |
+| Görüşme ekranı: kontrol çubuğu, ekran paylaşımı, el kaldırma, sohbet/kişiler/bilgi paneli, Ctrl+D / Ctrl+E | ✅ 2. adım (yalnızca kendi görüntün) |
+| Sahne odası: sahip konuşur, diğerleri dinleyici + söz iste | ✅ 2. adım (arayüz) |
+| Başkalarını görmek/duymak (LiveKit) | ⏳ 3. adım |
+| Görüşme içi sohbetin herkese iletilmesi ve kalıcı odalarda saklanması | ⏳ 4. adım |
+| Gürültü engelleme, arka plan bulanıklaştırma, kayıt, altyazı | Sonra |
+| PWA (telefonda ana ekrana ekle) | Sonra |
 
 ## 2. Mimari
 
@@ -49,25 +52,19 @@ Discord, Google Meet ve Zoom incelenerek hazırlandı (Aralık 2026).
 
 Alternatif (daha ileri ölçek): gateway'i Elixir/Phoenix ile yazmak (Discord'un yolu) ya da Go. MVP için gereksiz.
 
-## 4. Veri modeli (ilk taslak)
+## 4. Veri modeli
 
-- `User` (id, kullanıcı adı, e-posta, avatar, durum)
-- `Server` (id, ad, ikon, sahip)
-- `Member` (kullanıcı ↔ sunucu, roller)
-- `Role` (izin bit maskesi, Discord gibi)
-- `Channel` (id, sunucu, tür: `text` | `voice`, sıra)
-- `Message` (id, kanal, yazar, içerik, ekler, düzenlenme zamanı)
-- `Invite` (kod, sunucu, son kullanma)
-- `Friendship` / `DirectChannel`
+- `user`, `session`, `account`, `verification` — Better Auth (giriş sistemi)
+- `room` (kod, ad, tür: `meeting` | `stage`, sahibi, kalıcı mı)
+- `room_visit` (hangi kullanıcı hangi odaya en son ne zaman girdi → "Odalarım")
+- `room_message` (oda sohbeti; misafirlerin hesabı olmadığı için yazar adı metin olarak da tutulur)
 
-## 5. Arayüz (Discord düzeni + Meet sadeliği)
+## 5. Arayüz (Meet akışı)
 
-1. Sol dar şerit: sunucu ikonları
-2. Kanal listesi: metin ve ses kanalları, ses kanalında kimlerin olduğu
-3. Orta: mesaj akışı veya görüntü ızgarası (konuşan kişi vurgulu kenarlık)
-4. Sağ: üye listesi, çevrimiçi durumu
-5. Alt çubuk: mikrofon, kulaklık, kamera, ekran paylaş, ayrıl
-6. Koyu/açık tema, klavye kısayolları (bas-konuş dahil), mobil uyumlu düzen
+1. **Ana sayfa** — büyük başlık, "Yeni görüşme" ve kod kutusu; giriş yapınca altında "Odalarım" kartları
+2. **Katılmadan önce** — solda büyük kamera önizlemesi ve mikrofon seviyesi, sağda oda adı, misafir için ad kutusu, "Şimdi katıl"
+3. **Görüşme** — tam ekran görüntü ızgarası; altta saat + oda adı | mikrofon, kamera, ekran paylaş, el kaldır, ayrıl | bilgi, kişiler, mesajlar
+4. **Ayrıldın** — "Tekrar katıl" / "Ana sayfaya dön"
 
 ## 6. Güvenlik ve kalite gereksinimleri
 
@@ -80,20 +77,21 @@ Alternatif (daha ileri ölçek): gateway'i Elixir/Phoenix ile yazmak (Discord'un
 
 ## 7. Yol haritası
 
-| Aşama | Süre (tahmini) | Çıktı |
+| Aşama | Durum | Çıktı |
 |---|---|---|
-| 0. Kurulum | 1 hafta | Monorepo (pnpm + Turborepo), Docker Compose: Postgres, Redis, LiveKit |
-| 1. Hesap + sunucu/kanal | 1–2 hafta | Giriş, sunucu oluşturma, davet |
-| 2. Yazılı sohbet | 2 hafta | Gerçek zamanlı mesaj, geçmiş, yazıyor göstergesi |
-| 3. Sesli kanal | 2 hafta | LiveKit ile katıl/ayrıl, sessize alma, konuşan göstergesi |
-| 4. Görüntü + ekran paylaşımı | 1–2 hafta | Izgara görünümü, ekran paylaşma |
-| 5. Cila | sürekli | DM, arkadaşlar, roller, bildirimler, PWA |
+| 0. Kurulum | ✅ | Next.js monorepo, Docker Compose: Postgres, Redis, LiveKit |
+| 1. Hesaplar | ✅ | Kayıt/giriş (e-posta veya kullanıcı adı), profil, isteğe bağlı Google |
+| 2. Meet akışı | ✅ | Ana sayfa, kalıcı/tek seferlik odalar, misafir girişi, katılmadan önce kontrol, görüşme ekranı |
+| 3. Gerçek ses ve görüntü | ⏳ sırada | LiveKit: oda token'ı, katılımcı ızgarası, konuşan göstergesi, ekran paylaşımının iletilmesi, sahne izinleri |
+| 4. Görüşme içi sohbet | | Herkese anlık iletim (LiveKit veri kanalı), kalıcı odalarda geçmiş |
+| 5. Yayına alma | | Sunucu, alan adı, HTTPS, TURN; LiveKit kendi sunucumuzda mı / Cloud mu kararı |
+| 6. Cila | | PWA, bildirimler, gürültü engelleme, arka plan bulanıklaştırma |
 
 ## 8. Verilen kararlar
 
 | Konu | Karar |
 |---|---|
-| Ürün türü | Karma: Discord gibi topluluk (sunucu, kanal, mesaj) + Meet/Zoom gibi toplantı (davet bağlantısı, görüntü, ekran paylaşımı) |
+| Ürün türü | ~~Karma Discord + Meet~~ → **Meet tarzı, kalıcı odalı** (8 Aralık 2026 güncellemesi) |
 | Barındırma | Açık. Geliştirmede LiveKit yerel Docker'da çalışıyor; kendi sunucumuz mu LiveKit Cloud mu sonra seçilecek |
 | Oda boyutu | Sınırsız (aşağıya bakın) |
 | Ad | **Yankı** ("sesin topluluğu"). Uygulama mağazalarında bu adla bir sesli sohbet uygulaması bulunmadı; marka tescili ve alan adı ayrıca kontrol edilmeli |

@@ -1,18 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
-// Hızlı (iyimser) yönlendirme: yalnızca çerezin varlığına bakar.
-// Asıl doğrulama sayfada sunucu tarafında yapılır.
+// Ana sayfa ve odalar herkese açık (misafirler bağlantıyla katılabilir).
+// Burada yalnızca giriş yapmış kullanıcıyı giriş/kayıt sayfasından uzaklaştırıyoruz.
 export function proxy(req: NextRequest) {
-  const hasSession = Boolean(getSessionCookie(req));
-  const { pathname } = req.nextUrl;
-  const authPage = pathname === "/giris" || pathname === "/kayit";
-
-  if (!hasSession && !authPage) return NextResponse.redirect(new URL("/giris", req.url));
-  if (hasSession && authPage) return NextResponse.redirect(new URL("/", req.url));
+  if (getSessionCookie(req)) {
+    const next = req.nextUrl.searchParams.get("next");
+    const target = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+    return NextResponse.redirect(new URL(target, req.url));
+  }
   return NextResponse.next();
 }
 
-export const config = {
-  matcher: ["/", "/giris", "/kayit", "/kanal/:path*", "/ayarlar/:path*"],
-};
+export const config = { matcher: ["/giris", "/kayit"] };
