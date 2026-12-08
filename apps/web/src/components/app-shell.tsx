@@ -3,8 +3,10 @@
 import { useState } from "react";
 import {
   Hash, Volume2, Radio, Mic, MicOff, Headphones, Video, VideoOff, MonitorUp,
-  PhoneOff, Plus, Send, Users, Sun, Moon, Settings, Hand,
+  PhoneOff, Plus, Send, Users, Sun, Moon, Hand, LogOut,
 } from "lucide-react";
+import { signOut } from "@/lib/auth-client";
+import { ProfileDialog, type Me } from "./profile-dialog";
 import { LogoMark } from "./logo";
 import { byId, channels, members, messages, servers, type Channel, type Member } from "@/lib/demo-data";
 
@@ -21,7 +23,13 @@ function Avatar({ m, size = 36, speaking = false }: { m: Member; size?: number; 
 
 const statusColor = { online: "bg-success", idle: "bg-warning", offline: "bg-muted" };
 
-export function AppShell() {
+const palette = ["#4c8dff", "#9b5cff", "#3ddc97", "#ffb547", "#ff5a6e", "#22d3c5"];
+export const colorFor = (id: string) => palette[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % palette.length];
+
+export function AppShell({ me: initialMe }: { me: Me }) {
+  const [me, setMe] = useState(initialMe);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const meMember: Member = { id: me.id, name: me.name, color: colorFor(me.id), status: "online" };
   const [server, setServer] = useState(servers[0].id);
   const [active, setActive] = useState<Channel>(channels[0]);
   const [voice, setVoice] = useState<Channel | null>(channels[3]);
@@ -105,17 +113,24 @@ export function AppShell() {
           </div>
         )}
         <div className="flex items-center gap-2 bg-bg/60 p-2">
-          <Avatar m={members[0]} size={32} />
-          <div className="flex-1 leading-tight">
-            <div className="text-sm font-medium">Emre</div>
-            <div className="text-xs text-muted">Çevrimiçi</div>
-          </div>
+          <button onClick={() => setProfileOpen(true)} title="Profil" className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 text-left hover:bg-surface-2">
+            <Avatar m={meMember} size={32} />
+            <div className="min-w-0 leading-tight">
+              <div className="truncate text-sm font-medium">{me.name}</div>
+              <div className="truncate text-xs text-muted">{me.username ? `@${me.username}` : "Çevrimiçi"}</div>
+            </div>
+          </button>
           <IconBtn label={muted ? "Sesi aç" : "Sustur"} onClick={() => setMuted(!muted)} danger={muted}>
             {muted ? <MicOff size={16} /> : <Mic size={16} />}
           </IconBtn>
           <IconBtn label="Tema" onClick={toggleTheme}>{light ? <Moon size={16} /> : <Sun size={16} />}</IconBtn>
-          <IconBtn label="Ayarlar"><Settings size={16} /></IconBtn>
+          <IconBtn label="Çıkış yap" onClick={async () => {
+            await signOut();
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- bilinçli tam yükleme
+            window.location.assign("/giris");
+          }}><LogOut size={16} /></IconBtn>
         </div>
+        {profileOpen && <ProfileDialog me={me} onClose={() => setProfileOpen(false)} onSaved={(m) => setMe(m)} />}
       </aside>
 
       {/* Ana alan */}
