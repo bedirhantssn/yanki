@@ -1,0 +1,81 @@
+# Yankı üretim kurulumu (tek sunucu).
+#   cp .env.example .env   → değerleri doldurun
+#   docker compose up -d                      (LiveKit Cloud ile — önerilen)
+#   docker compose --profile livekit up -d    (LiveKit'i de bu sunucuda çalıştırmak için)
+name: yanki
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: yanki
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD gerekli}
+      POSTGRES_DB: yanki
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yanki"]
+      interval: 5s
+      retries: 10
+
+  migrate:
+    build: { context: ../apps/web, target: migrate }
+    environment:
+      DATABASE_URL: postgres://yanki:${POSTGRES_PASSWORD}@postgres:5432/yanki
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  web:
+    build: { context: ../apps/web, target: runner }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://yanki:${POSTGRES_PASSWORD}@postgres:5432/yanki
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET gerekli}
+      BETTER_AUTH_URL: https://${DOMAIN}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      LIVEKIT_URL: ${LIVEKIT_URL:?LIVEKIT_URL gerekli}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?LIVEKIT_API_KEY gerekli}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET gerekli}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN gerekli}
+      LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:-livekit.invalid}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy.d:/etc/caddy/caddy.d:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    extra_hosts: ["host.docker.internal:host-gateway"]   # Linux'ta host ağındaki LiveKit'e ulaşmak için
+    depends_on: [web]
+
+  # ── İsteğe bağlı: LiveKit'i bu sunucuda çalıştırmak (--profile livekit)
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    profiles: [livekit]
+    ports: ["127.0.0.1:6379:6379"]   # yalnızca sunucunun içinden (host ağındaki LiveKit için)
+
+  livekit:
+    image: livekit/livekit-server:v1.13
+    restart: unless-stopped
+    profiles: [livekit]
+    command: --config /etc/livekit.yaml
+    # WebRTC için çok sayıda UDP portu gerekir; host ağı en sorunsuz yoldur.
+    network_mode: host
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+    volumes: [./livekit.yaml:/etc/livekit.yaml:ro]
+    depends_on: [redis]
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

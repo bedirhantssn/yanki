@@ -1,0 +1,9 @@
+# Caddy, Let's Encrypt ile HTTPS sertifikasını kendisi alır ve yeniler.
+{$DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	reverse_proxy web:3000
+}
+
+# Ek siteler (ör. kendi LiveKit'iniz): caddy.d/*.caddy dosyaları
+import caddy.d/*.caddy

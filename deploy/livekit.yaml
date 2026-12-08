@@ -1,0 +1,19 @@
+# Kendi sunucunuzda LiveKit (yalnızca --profile livekit). Anahtarlar LIVEKIT_KEYS ortam değişkeninden gelir.
+port: 7880
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 60000
+  use_external_ip: true          # sunucunun genel IP'sini kendisi bulur
+redis:
+  address: 127.0.0.1:6379        # birden çok LiveKit düğümü için ortak durum
+room:
+  max_participants: 0            # sınırsız
+  empty_timeout: 300
+turn:
+  # Güvenlik duvarı arkasındaki kullanıcılar için yerleşik TURN (UDP 3478).
+  # Kurumsal ağlar için TLS/443 TURN gerekir: ayrı bir alan adı ve sertifika ister, DEPLOY.md'ye bakın.
+  enabled: true
+  udp_port: 3478
+logging:
+  level: info

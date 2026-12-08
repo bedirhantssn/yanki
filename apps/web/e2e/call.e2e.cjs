@@ -49,6 +49,26 @@ const remoteVideoPlays = (page) =>
     await host.waitForSelector('[data-participant][data-speaking="true"]:has(span:text-is("Ayşe"))', { timeout: 10000 });
     ok(true, "Karşı taraf konuşurken kutucuğunda yankı halkası yanıyor");
   } catch { ok(false, "Karşı taraf konuşurken kutucuğunda yankı halkası yanıyor"); }
+  // Ses gerçekten karşı tarafın tarayıcısına geliyor mu? Gelen ses parçasının seviyesini ölç.
+  const remoteAudioLevel = (page) => page.evaluate(async () => {
+    const els = [...document.querySelectorAll("audio")].filter((a) => a.srcObject && a.srcObject.getAudioTracks().length);
+    if (!els.length) return { elements: 0, level: 0, playing: false };
+    const track = els[0].srcObject.getAudioTracks()[0];
+    const ctx = new AudioContext();
+    const an = ctx.createAnalyser(); an.fftSize = 2048;
+    ctx.createMediaStreamSource(new MediaStream([track])).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    let peak = 0;
+    for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 100)); an.getFloatTimeDomainData(buf); for (const v of buf) peak = Math.max(peak, Math.abs(v)); }
+    ctx.close();
+    return { elements: els.length, level: Math.round(peak * 1000) / 1000, playing: !els[0].paused, muted: els[0].muted };
+  });
+  const hostHears = await remoteAudioLevel(host);
+  const guestHears = await remoteAudioLevel(guest);
+  console.log("     ses ölçümü — sahip duyuyor:", JSON.stringify(hostHears), " misafir duyuyor:", JSON.stringify(guestHears));
+  ok(hostHears.elements > 0 && hostHears.playing && !hostHears.muted && hostHears.level > 0.01, "SES: Sahip, misafirin sesini gerçekten alıyor ve çalıyor");
+  ok(guestHears.elements > 0 && guestHears.playing && !guestHears.muted && guestHears.level > 0.01, "SES: Misafir, sahibin sesini gerçekten alıyor ve çalıyor");
+
   await host.waitForTimeout(800);
   await host.screenshot({ path: D + "iki-kisi.png" });
 
@@ -56,6 +76,10 @@ const remoteVideoPlays = (page) =>
   await host.click("[aria-label^='Mikrofonu kapat']");
   await tileOf(guest, "Emre Metin").locator("[aria-label='Mikrofonu kapalı']").waitFor({ timeout: 8000 });
   ok(true, "Sahibin mikrofonu kapatması misafirin ekranında görünüyor");
+  await guest.waitForTimeout(1000);
+  const silent = await remoteAudioLevel(guest);
+  console.log("     ses ölçümü — sahip susturunca misafir duyuyor:", JSON.stringify(silent));
+  ok(silent.level < 0.005, "SES: Sahip mikrofonu kapatınca misafire ses gitmiyor (seviye ~0)");
 
   // Sohbet
   await guest.click("[aria-label='Mesajlar']");

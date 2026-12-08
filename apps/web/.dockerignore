@@ -1,0 +1,8 @@
+node_modules
+.next
+.env*
+!.env.example
+e2e
+*.md
+Dockerfile
+.dockerignore

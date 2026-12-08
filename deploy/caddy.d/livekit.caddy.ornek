@@ -1,0 +1,5 @@
+# Yalnızca LiveKit'i bu sunucuda çalıştırıyorsanız (--profile livekit):
+# bu dosyanın adını "livekit.caddy" yapın ve .env içinde LIVEKIT_DOMAIN'i doldurun.
+{$LIVEKIT_DOMAIN} {
+	reverse_proxy host.docker.internal:7880
+}

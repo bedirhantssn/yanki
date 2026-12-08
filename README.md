@@ -21,6 +21,10 @@ Google Cloud Console → APIs & Services → Credentials → OAuth istemci kimli
 Yönlendirme adresi: `http://localhost:3000/api/auth/callback/google`.
 Kimliği ve gizli anahtarı `.env.local` içindeki `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` alanlarına yazın ve uygulamayı yeniden derleyin; buton kendiliğinden görünür.
 
+## İnternete açma
+
+Sunucuya kurulum için: [DEPLOY.md](DEPLOY.md) (Docker + otomatik HTTPS, LiveKit Cloud veya kendi sunucunuz).
+
 ## Yapı
 
 - `apps/web` — Next.js + Tailwind arayüzü
@@ -33,7 +37,9 @@ Kimliği ve gizli anahtarı `.env.local` içindeki `GOOGLE_CLIENT_ID` / `GOOGLE_
   - `src/app/api/rooms/[code]/token` — odaya katılım anahtarı; `.../speakers` — sahnede söz verme; `.../messages` — sohbet (gönder + geçmiş)
   - `src/proxy.ts` — giriş yapmış kullanıcıyı giriş/kayıt sayfasından uzaklaştırır
   - `e2e/flow.e2e.cjs` — tek kişilik akış testi; `e2e/call.e2e.cjs` — iki/üç kişilik gerçek görüşme testi
-- `infra/` — Docker Compose ve LiveKit ayarları
+- `infra/` — geliştirme için Docker Compose ve LiveKit ayarları
+- `deploy/` — üretim kurulumu: docker-compose, Caddy (HTTPS), LiveKit, `.env.example`
+- `apps/web/Dockerfile` — üretim imajı (standalone, root olmayan kullanıcı, sağlık kontrolü)
 - `docs/` — ekran görüntüleri
 
 ## Test
