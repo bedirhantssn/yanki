@@ -5,7 +5,7 @@
 const { chromium, devices } = require("playwright");
 const fs = require("fs");
 const path = require("path");
-const D = path.join(__dirname, "../../../docs/");
+const D = path.join(__dirname, "../docs/");
 const BASE = "http://localhost:3000";
 const LOG = process.env.YANKI_SERVER_LOG;
 let failed = 0;

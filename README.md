@@ -9,12 +9,12 @@ pnpm install
 pnpm infra:up                               # PostgreSQL, Redis, LiveKit (Docker)
 # Docker yoksa LiveKit'i doğrudan çalıştırın (https://docs.livekit.io/home/self-hosting/local/):
 #   livekit-server --config infra/livekit.local.yaml
-cp apps/web/.env.example apps/web/.env.local # sonra BETTER_AUTH_SECRET'i doldurun
-pnpm --filter web db:migrate                # veritabanı tablolarını oluşturur
+cp .env.example .env.local # sonra BETTER_AUTH_SECRET'i doldurun
+pnpm db:migrate                # veritabanı tablolarını oluşturur
 pnpm dev                                    # http://localhost:3000
 ```
 
-Not: `db:migrate` komutu `DATABASE_URL` ortam değişkenini okur; `apps/web` içinde `set -a; . ./.env.local; set +a` ile yükleyebilirsiniz.
+Not: `db:migrate` komutu `DATABASE_URL` ortam değişkenini okur; proje kökünde `set -a; . ./.env.local; set +a` ile yükleyebilirsiniz.
 
 ### Google ile giriş (isteğe bağlı)
 Google Cloud Console → APIs & Services → Credentials → OAuth istemci kimliği (Web).
@@ -27,7 +27,7 @@ Sunucuya kurulum için: [DEPLOY.md](DEPLOY.md) (Docker + otomatik HTTPS, LiveKit
 
 ## Yapı
 
-- `apps/web` — Next.js + Tailwind arayüzü
+- proje kökü — Next.js + Tailwind arayüzü
   - `src/lib/auth.ts` — Better Auth (e-posta/kullanıcı adı + şifre, Google)
   - `src/db/schema.ts` — Drizzle veritabanı şeması
   - `src/lib/rooms.ts` — oda kodu üretme, oda oluşturma/listeleme
@@ -39,13 +39,13 @@ Sunucuya kurulum için: [DEPLOY.md](DEPLOY.md) (Docker + otomatik HTTPS, LiveKit
   - `e2e/flow.e2e.cjs` — tek kişilik akış testi; `e2e/call.e2e.cjs` — iki/üç kişilik gerçek görüşme testi
 - `infra/` — geliştirme için Docker Compose ve LiveKit ayarları
 - `deploy/` — üretim kurulumu: docker-compose, Caddy (HTTPS), LiveKit, `.env.example`
-- `apps/web/Dockerfile` — üretim imajı (standalone, root olmayan kullanıcı, sağlık kontrolü)
+- `Dockerfile` — üretim imajı (standalone, root olmayan kullanıcı, sağlık kontrolü)
 - `docs/` — ekran görüntüleri
 
 ## Test
 
 ```bash
-cd apps/web && pnpm build && pnpm start   # ayrı terminalde
+pnpm build && pnpm start   # ayrı terminalde
 node e2e/flow.e2e.cjs                     # boş veritabanı bekler
 node e2e/call.e2e.cjs                     # LiveKit çalışıyor olmalı; boş veritabanı bekler
 YANKI_SERVER_LOG=sunucu.log node e2e/extras.e2e.cjs   # şifre sıfırlama, bekleme odası, moderasyon, telefon

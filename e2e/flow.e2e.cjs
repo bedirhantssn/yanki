@@ -2,7 +2,7 @@
 // Önce: pnpm build && pnpm start (port 3000), boş veritabanı. Çalıştır: node e2e/flow.e2e.cjs
 const { chromium } = require("playwright");
 const path = require("path");
-const D = path.join(__dirname, "../../../docs/");
+const D = path.join(__dirname, "../docs/");
 const BASE = "http://localhost:3000";
 let failed = 0;
 const ok = (c, m) => { console.log((c ? "GEÇTİ " : "KALDI ") + m); if (!c) failed++; };

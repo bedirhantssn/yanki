@@ -1,5 +1,5 @@
 # Yankı web uygulaması — üretim imajı
-# Derleme:  docker build -t yanki-web apps/web
+# Derleme:  docker build -t yanki-web .
 FROM node:22-alpine AS base
 RUN corepack enable
 WORKDIR /app

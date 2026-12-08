@@ -6,3 +6,7 @@ e2e
 *.md
 Dockerfile
 .dockerignore
+docs
+infra
+deploy
+.neon

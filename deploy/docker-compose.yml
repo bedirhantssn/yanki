@@ -19,7 +19,7 @@ services:
       retries: 10
 
   migrate:
-    build: { context: ../apps/web, target: migrate }
+    build: { context: .., target: migrate }
     environment:
       DATABASE_URL: postgres://yanki:${POSTGRES_PASSWORD}@postgres:5432/yanki
     depends_on:
@@ -27,7 +27,7 @@ services:
     restart: "no"
 
   web:
-    build: { context: ../apps/web, target: runner }
+    build: { context: .., target: runner }
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://yanki:${POSTGRES_PASSWORD}@postgres:5432/yanki

@@ -112,7 +112,7 @@ LiveKit ayarında `max_participants: 0` (sınırsız) olarak bırakıldı.
 
 ## 10. Marka kimliği
 
-- **Logo:** Yuvarlatılmış karede bir nokta ve dışa yayılan iki ses dalgası (`apps/web/src/components/logo.tsx`)
+- **Logo:** Yuvarlatılmış karede bir nokta ve dışa yayılan iki ses dalgası (`src/components/logo.tsx`)
 - **Yazı tipi:** Geist Sans / Geist Mono
 - **Varsayılan tema koyu**, açık tema da var. Saf siyah yerine laciverte çalan tonlar (2026 trendleri ve okunabilirlik önerileri bu yönde)
 

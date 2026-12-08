@@ -11,7 +11,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone", // Docker için: .next/standalone/server.js
-  // Uygulama apps/web içinde kendi kilit dosyasıyla bağımsız; izleme kökü burası (Docker bağlamıyla aynı)
+  // İzleme kökü proje kökü (Docker bağlamıyla aynı)
   outputFileTracingRoot: path.join(__dirname),
   cacheComponents: true,
   partialPrefetching: true,
