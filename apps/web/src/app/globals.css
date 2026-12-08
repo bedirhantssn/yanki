@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+/* ── Yankı marka renkleri ─────────────────────────────────────────
+   Koyu tema varsayılan. Saf siyah yerine laciverte çalan "gece" tonları,
+   iki vurgu rengi: Yankı Turkuaz (ses / canlı) ve Gece Moru (marka). */
+:root {
+  --bg: #0b0e14;          /* Gece — en alt zemin */
+  --surface: #11151f;     /* Panel */
+  --surface-2: #171c29;   /* Kart / hover */
+  --surface-3: #202738;   /* Seçili */
+  --border: #262e40;
+  --text: #e8ecf4;
+  --muted: #8a93a6;
+  --primary: #22d3c5;     /* Yankı Turkuaz */
+  --primary-fg: #04201e;
+  --accent: #7c5cff;      /* Gece Moru */
+  --success: #3ddc97;
+  --warning: #ffb547;
+  --danger: #ff5a6e;
+}
+
+[data-theme="light"] {
+  --bg: #f4f6fa;
+  --surface: #ffffff;
+  --surface-2: #eef1f6;
+  --surface-3: #e2e7f0;
+  --border: #d9dee8;
+  --text: #121722;
+  --muted: #5c667a;
+  --primary: #0fb5a8;
+  --primary-fg: #ffffff;
+  --accent: #6345f0;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-fg);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+.brand-gradient {
+  background-image: linear-gradient(135deg, var(--primary), var(--accent));
+}
+
+/* Konuşan kişinin etrafında "yankı" halkası */
+@keyframes echo {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 60%, transparent); }
+  100% { box-shadow: 0 0 0 10px transparent; }
+}
+.speaking {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  animation: echo 1.4s ease-out infinite;
+}
+
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 8px; }

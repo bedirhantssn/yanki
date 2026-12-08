@@ -1,0 +1,13 @@
+# Yalnızca geliştirme içindir. Üretimde anahtarları değiştirin ve gizli tutun.
+port: 7880
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  use_external_ip: false
+redis:
+  address: redis:6379   # Redis ile birden çok LiveKit düğümü aynı odaları paylaşabilir
+keys:
+  devkey: devsecret_change_me_in_production_please
+room:
+  max_participants: 0   # 0 = sınır yok
