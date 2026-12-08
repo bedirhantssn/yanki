@@ -81,3 +81,12 @@ export async function verifyParticipant(token: string | null, roomName: string) 
 export async function broadcastChat(roomName: string, payload: unknown) {
   await roomService().sendData(roomName, new TextEncoder().encode(JSON.stringify(payload)), DataPacket_Kind.RELIABLE, { topic: CHAT_TOPIC });
 }
+
+/** Oda sahibinin moderasyonu: birini çıkar ya da mikrofonunu kapat. */
+export async function moderate(roomName: string, identity: string, action: "kick" | "mute") {
+  const svc = roomService();
+  if (action === "kick") return svc.removeParticipant(roomName, identity);
+  const p = await svc.getParticipant(roomName, identity);
+  const mic = p.tracks.find((t) => t.source === TrackSource.MICROPHONE && !t.muted);
+  if (mic) await svc.mutePublishedTrack(roomName, identity, mic.sid, true);
+}

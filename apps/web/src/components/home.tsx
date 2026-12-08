@@ -73,6 +73,11 @@ export function Home({ me, rooms }: { me: Me | null; rooms: RoomCard[] }) {
         </section>
       )}
 
+      <footer className="relative mx-auto flex max-w-6xl items-center justify-between px-6 pb-8 text-xs text-muted">
+        <span>© Yankı</span>
+        <Link href="/gizlilik" className="hover:text-text hover:underline">Gizlilik ve KVKK</Link>
+      </footer>
+
       {creating && <CreateRoomDialog onClose={() => setCreating(false)} />}
     </div>
   );

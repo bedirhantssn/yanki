@@ -15,6 +15,13 @@
       "when": 1796748516817,
       "tag": "0001_old_the_renegades",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796749445228,
+      "tag": "0002_furry_sebastian_shaw",
+      "breakpoints": true
     }
   ]
 }

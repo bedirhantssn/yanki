@@ -18,8 +18,11 @@ Discord, Google Meet ve Zoom incelenerek hazırlandı (Aralık 2026).
 | Başkalarını görmek/duymak, konuşan göstergesi, giriş/çıkış bildirimleri (LiveKit) | ✅ 3. adım |
 | Görüşme içi sohbet herkese anlık iletilir | ✅ 3. adım |
 | Kalıcı odalarda sohbet geçmişi (son 100 + "Daha eski mesajlar"); tek seferlik görüşmede saklanmaz | ✅ 4. adım |
-| Gürültü engelleme, arka plan bulanıklaştırma, kayıt, altyazı | Sonra |
-| PWA (telefonda ana ekrana ekle) | Sonra |
+| Oda kilidi + bekleme odası, sahibinin susturması / çıkarması | ✅ |
+| Şifremi unuttum, e-posta doğrulama (Resend) | ✅ |
+| Telefon görünümü, PWA (ana ekrana ekle) | ✅ |
+| Gizlilik / KVKK aydınlatma metni | 🟡 taslak — hukukçu onayı gerekli |
+| Arka plan bulanıklaştırma, gelişmiş gürültü engelleme (Krisp), kayıt, altyazı | Sonra |
 
 ## 2. Mimari
 

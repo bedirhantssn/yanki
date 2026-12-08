@@ -65,6 +65,7 @@ export const room = pgTable("room", {
   kind: roomKind("kind").notNull().default("meeting"),
   ownerId: text("owner_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   persistent: boolean("persistent").notNull().default(true), // kalıcı oda mı, tek seferlik mi
+  locked: boolean("locked").notNull().default(false),         // kilitliyse sahibi dışındakiler bekleme odasına düşer
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("room_owner_idx").on(t.ownerId)]);
 
@@ -85,3 +86,15 @@ export const roomMessage = pgTable("room_message", {
   content: text("content").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("room_message_room_time_idx").on(t.roomId, t.createdAt)]);
+
+// Kilitli odaya katılma isteği (bekleme odası). id tahmin edilemez; isteyen kişi durumunu bu id ile sorar.
+export const joinRequestStatus = pgEnum("join_request_status", ["pending", "admitted", "denied"]);
+
+export const joinRequest = pgTable("join_request", {
+  id: text("id").primaryKey(),
+  roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  status: joinRequestStatus("status").notNull().default("pending"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("join_request_room_idx").on(t.roomId, t.status)]);

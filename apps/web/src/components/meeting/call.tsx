@@ -5,14 +5,14 @@ import {
   LiveKitRoom, RoomAudioRenderer, useConnectionState, useDataChannel, useLocalParticipant, useLocalParticipantPermissions,
   useParticipantAttributes, useParticipants, useRoomContext, useTracks, type TrackReferenceOrPlaceholder,
 } from "@livekit/components-react";
-import { ConnectionState, RoomEvent, Track, type Participant } from "livekit-client";
+import { ConnectionState, DisconnectReason, RoomEvent, Track, type Participant, type TrackPublication } from "livekit-client";
 import {
   Mic, MicOff, Video, VideoOff, MonitorUp, MonitorX, Hand, PhoneOff, MessageSquare, Users, Info, X, Send,
-  Headphones, Loader2, ChevronLeft, ChevronRight, ArrowUpCircle, ArrowDownCircle, WifiOff,
+  Headphones, Loader2, ChevronLeft, ChevronRight, ArrowUpCircle, ArrowDownCircle, WifiOff, Lock, LockOpen, UserX, UserCheck,
 } from "lucide-react";
 import { Avatar } from "../avatar";
 import { ParticipantTile } from "./participant-tile";
-import { CircleBtn, CopyLink, PanelBtn, timeOf, useClock, useLink } from "./ui";
+import { CircleBtn, CopyLink, PanelBtn, timeOf, useCanShareScreen, useClock, useIsMobile, useLink } from "./ui";
 import type { MeetingRoom } from "./meeting";
 import { CHAT_TOPIC, type ChatMessage } from "@/lib/chat-types";
 
@@ -21,7 +21,9 @@ export type Join = {
   mic: boolean; cam: boolean; micId?: string; camId?: string;
 };
 
-export function Call({ room, join, onLeave }: { room: MeetingRoom; join: Join; onLeave: (reason: "left" | "lost") => void }) {
+export type LeaveReason = "left" | "lost" | "kicked";
+
+export function Call({ room, join, onLeave }: { room: MeetingRoom; join: Join; onLeave: (reason: LeaveReason) => void }) {
   const left = useRef(false);
   return (
     <LiveKitRoom
@@ -33,7 +35,7 @@ export function Call({ room, join, onLeave }: { room: MeetingRoom; join: Join; o
       // adaptiveStream: ekranda görünmeyen/küçük kutucukların görüntüsü alınmaz veya düşük çözünürlükte alınır
       // dynacast: kimsenin izlemediği katmanlar gönderilmez. Kalabalık odaların anahtarı bu ikisi.
       options={{ adaptiveStream: true, dynacast: true, publishDefaults: { simulcast: true } }}
-      onDisconnected={() => onLeave(left.current ? "left" : "lost")}
+      onDisconnected={(reason) => onLeave(left.current ? "left" : reason === DisconnectReason.PARTICIPANT_REMOVED ? "kicked" : "lost")}
       className="h-screen"
     >
       <CallUI room={room} join={join} onLeaveClick={() => { left.current = true; }} />
@@ -44,6 +46,7 @@ export function Call({ room, join, onLeave }: { room: MeetingRoom; join: Join; o
 
 type Panel = "chat" | "people" | "info" | null;
 const PAGE = 16;
+const PAGE_MOBILE = 6;
 
 const roleOf = (p: Participant): "owner" | "speaker" | "listener" => {
   try { return JSON.parse(p.metadata || "{}").role ?? "speaker"; } catch { return "speaker"; }
@@ -92,8 +95,57 @@ function CallUI({ room, join, onLeaveClick }: { room: MeetingRoom; join: Join; o
     return () => { lkRoom.off(RoomEvent.ParticipantPermissionsChanged, onPerm); };
   }, [lkRoom, localParticipant]);
 
+  // ── Oda sahibi: kilit, bekleme odası, moderasyon
+  const amOwner = join.role === "owner";
+  const [locked, setLockedState] = useState(room.locked);
+  const [pending, setPending] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (!amOwner) return;
+    let stop = false;
+    const tick = async () => {
+      const r = await fetch(`/api/rooms/${room.code}/requests`).catch(() => null);
+      if (!stop && r?.ok) {
+        const d: { locked: boolean; pending: { id: string; name: string }[] } = await r.json();
+        setPending(d.pending);
+      }
+    };
+    tick();
+    const t = setInterval(tick, 2500);
+    return () => { stop = true; clearInterval(t); };
+  }, [amOwner, room.code]);
+  const post = (path: string, body: unknown) =>
+    fetch(`/api/rooms/${room.code}/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const toggleLock = async () => {
+    const r = await post("lock", { locked: !locked });
+    if (r.ok) { setLockedState(!locked); flash(!locked ? "Oda kilitlendi: yeni gelenler senin onayını bekleyecek" : "Odanın kilidi açıldı"); }
+  };
+  const decide = async (id: string, name: string, admit: boolean) => {
+    setPending((list) => list.filter((x) => x.id !== id));
+    const r = await post(`requests/${id}`, { admit });
+    flash(r.ok ? (admit ? `${name} içeri alındı` : `${name} reddedildi`) : "Yapılamadı");
+  };
+  const moderateP = async (p: Participant, action: "kick" | "mute") => {
+    if (action === "kick" && !confirm(`${p.name} görüşmeden çıkarılsın mı?`)) return;
+    const r = await post("moderate", { identity: p.identity, action });
+    flash(r.ok ? (action === "kick" ? `${p.name} çıkarıldı` : `${p.name} susturuldu`) : "Yapılamadı");
+  };
+
+  // Biri (oda sahibi) mikrofonumu kapattıysa haber ver
+  const selfMuting = useRef(false);
+  useEffect(() => {
+    const onMuted = (pub: TrackPublication, p: Participant) => {
+      if (p.isLocal && pub.source === Track.Source.Microphone && !selfMuting.current) flash("Oda sahibi mikrofonunu kapattı");
+    };
+    lkRoom.on(RoomEvent.TrackMuted, onMuted);
+    return () => { lkRoom.off(RoomEvent.TrackMuted, onMuted); };
+  }, [lkRoom]);
+
   const toggleHand = () => localParticipant.setAttributes({ hand: hand ? "" : "1" });
-  const toggleMic = () => localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled).catch(() => flash("Mikrofona erişilemedi"));
+  const toggleMic = async () => {
+    selfMuting.current = true;
+    await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled).catch(() => flash("Mikrofona erişilemedi"));
+    setTimeout(() => { selfMuting.current = false; }, 500);
+  };
   const toggleCam = () => localParticipant.setCameraEnabled(!isCameraEnabled).catch(() => flash("Kameraya erişilemedi"));
   const toggleScreen = () => localParticipant.setScreenShareEnabled(!isScreenShareEnabled, { audio: true }).catch(() => {});
 
@@ -124,9 +176,12 @@ function CallUI({ room, join, onLeaveClick }: { room: MeetingRoom; join: Join; o
   }, [cameraTracks, room.kind, canSpeak]);
   const listeners = room.kind === "stage" ? participants.filter((p) => !isSpeakerP(p)).length : 0;
 
-  const pages = Math.max(1, Math.ceil(tiles.length / PAGE));
+  const mobile = useIsMobile();
+  const canShare = useCanShareScreen();
+  const perPage = mobile ? PAGE_MOBILE : PAGE;
+  const pages = Math.max(1, Math.ceil(tiles.length / perPage));
   const curPage = Math.min(page, pages - 1);
-  const visible = tiles.slice(curPage * PAGE, curPage * PAGE + PAGE);
+  const visible = tiles.slice(curPage * perPage, curPage * perPage + perPage);
 
   const unread = panel === "chat" ? 0 : chat.messages.filter((m) => m.identity !== localParticipant.identity && m.ts > chat.seenTs).length;
   // Sohbet paneli açılırken ve kapanırken "okundu" işaretini güncelle
@@ -143,7 +198,7 @@ function CallUI({ room, join, onLeaveClick }: { room: MeetingRoom; join: Join; o
 
   return (
     <div className="flex h-full flex-col bg-bg">
-      <div className="flex min-h-0 flex-1 gap-3 p-3">
+      <div className="flex min-h-0 flex-1 gap-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="relative flex min-w-0 flex-1 flex-col">
           {room.kind === "stage" && (
             <div className="mb-3 flex items-center justify-center gap-2 text-sm text-muted">
@@ -168,7 +223,7 @@ function CallUI({ room, join, onLeaveClick }: { room: MeetingRoom; join: Join; o
                 <p>Henüz konuşan yok. Konuşmacılar sahneye çıkınca burada görünecek.</p>
               </div>
             ) : (
-              <Grid tiles={visible} />
+              <Grid tiles={visible} mobile={mobile} />
             )}
             {pages > 1 && !screenTracks.length && (
               <>
@@ -180,7 +235,7 @@ function CallUI({ room, join, onLeaveClick }: { room: MeetingRoom; join: Join; o
           </div>
 
           {showWelcome && (
-            <div className="absolute right-4 top-4 w-80 rounded-2xl border border-border bg-surface p-5 shadow-2xl">
+            <div className="absolute right-4 top-4 z-10 w-80 max-w-[calc(100%-2rem)] rounded-2xl border border-border bg-surface p-5 shadow-2xl">
               <div className="flex items-start justify-between">
                 <h2 className="text-lg font-semibold">Görüşmen hazır</h2>
                 <button onClick={() => setWelcomeClosed(true)} aria-label="Kapat" className="rounded-lg p-1 text-muted hover:bg-surface-2"><X size={16} /></button>
@@ -198,13 +253,27 @@ function CallUI({ room, join, onLeaveClick }: { room: MeetingRoom; join: Join; o
             </div>
           )}
 
+          {amOwner && pending.length > 0 && (
+            <div className="absolute left-4 top-4 z-20 w-80 max-w-[calc(100%-2rem)] space-y-2" aria-live="polite">
+              {pending.map((r) => (
+                <div key={r.id} data-request={r.name} className="rounded-2xl border border-border bg-surface p-4 shadow-2xl">
+                  <p className="text-sm"><span className="font-semibold">{r.name}</span> katılmak istiyor</p>
+                  <div className="mt-3 flex justify-end gap-2">
+                    <button onClick={() => decide(r.id, r.name, false)} className="rounded-full px-4 py-1.5 text-sm hover:bg-surface-2">Reddet</button>
+                    <button onClick={() => decide(r.id, r.name, true)} className="rounded-full brand-gradient px-4 py-1.5 text-sm font-semibold text-white">İçeri al</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {toast && (
             <div role="status" className="absolute left-1/2 top-4 z-10 -translate-x-1/2 rounded-full bg-surface-3 px-4 py-2 text-sm shadow-lg">{toast}</div>
           )}
         </div>
 
         {panel && (
-          <aside className="flex w-80 shrink-0 flex-col overflow-hidden rounded-2xl bg-surface">
+          <aside className={`flex flex-col overflow-hidden bg-surface ${mobile ? "fixed inset-0 z-40 pt-[env(safe-area-inset-top)]" : "w-80 shrink-0 rounded-2xl"}`}>
             <div className="flex items-center justify-between px-5 py-4">
               <h2 className="text-lg font-semibold">{{ chat: "Görüşme içi mesajlar", people: "Kişiler", info: "Görüşme bilgileri" }[panel]}</h2>
               <button onClick={() => changePanel(null)} aria-label="Paneli kapat" className="rounded-lg p-1 text-muted hover:bg-surface-2"><X size={18} /></button>
@@ -223,8 +292,8 @@ function CallUI({ room, join, onLeaveClick }: { room: MeetingRoom; join: Join; o
             )}
             {panel === "people" && (
               <PeoplePanel
-                participants={participants} stage={room.kind === "stage"} amOwner={join.role === "owner"}
-                isSpeaker={isSpeakerP}
+                participants={participants} stage={room.kind === "stage"} amOwner={amOwner}
+                isSpeaker={isSpeakerP} locked={locked} onToggleLock={toggleLock} onModerate={moderateP}
                 onSetSpeaker={async (p, speaker) => {
                   const r = await fetch(`/api/rooms/${room.code}/speakers`, {
                     method: "POST", headers: { "content-type": "application/json" },
@@ -240,19 +309,21 @@ function CallUI({ room, join, onLeaveClick }: { room: MeetingRoom; join: Join; o
                 <p className="break-all font-mono">{link}</p>
                 <CopyLink link={link} onCopied={() => flash("Bağlantı kopyalandı")} />
                 <p className="text-muted">{room.persistent ? "Kalıcı oda: bu bağlantı her zaman çalışır." : "Tek seferlik görüşme bağlantısı."}</p>
+                {locked && <p className="flex items-center gap-2 text-warning"><Lock size={14} /> Oda kilitli: yeni gelenler oda sahibinin onayını bekler.</p>}
               </div>
             )}
           </aside>
         )}
       </div>
 
-      <footer className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 pb-4">
+      {/* Telefonda iki satır (üstte paneller, altta kontroller), geniş ekranda tek satır */}
+      <footer className="flex flex-col-reverse items-center gap-2 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:px-4 sm:pb-4">
         <div className="hidden min-w-0 items-center gap-2 text-sm sm:flex">
           <span className="tabular-nums">{clock}</span>
           <span className="text-muted">|</span>
           <span className="truncate font-medium">{room.name}</span>
         </div>
-        <div className="col-start-2 flex items-center gap-2">
+        <div className="flex items-center gap-2 sm:col-start-2">
           {canSpeak && (
             <>
               <CircleBtn label={isMicrophoneEnabled ? "Mikrofonu kapat (Ctrl+D)" : "Mikrofonu aç (Ctrl+D)"} off={!isMicrophoneEnabled} onClick={toggleMic}>
@@ -261,9 +332,11 @@ function CallUI({ room, join, onLeaveClick }: { room: MeetingRoom; join: Join; o
               <CircleBtn label={isCameraEnabled ? "Kamerayı kapat (Ctrl+E)" : "Kamerayı aç (Ctrl+E)"} off={!isCameraEnabled} onClick={toggleCam}>
                 {isCameraEnabled ? <Video size={20} /> : <VideoOff size={20} />}
               </CircleBtn>
-              <CircleBtn label={isScreenShareEnabled ? "Sunmayı durdur" : "Ekranını paylaş"} active={isScreenShareEnabled} onClick={toggleScreen}>
-                {isScreenShareEnabled ? <MonitorX size={20} /> : <MonitorUp size={20} />}
-              </CircleBtn>
+              {canShare && (
+                <CircleBtn label={isScreenShareEnabled ? "Sunmayı durdur" : "Ekranını paylaş"} active={isScreenShareEnabled} onClick={toggleScreen}>
+                  {isScreenShareEnabled ? <MonitorX size={20} /> : <MonitorUp size={20} />}
+                </CircleBtn>
+              )}
             </>
           )}
           <CircleBtn
@@ -292,9 +365,10 @@ function CallUI({ room, join, onLeaveClick }: { room: MeetingRoom; join: Join; o
 const key = (t: TrackReferenceOrPlaceholder) => `${t.participant.identity}:${t.source}`;
 
 /** Kutucuk sayısına göre sütun düzeni (Meet gibi). Her kutucuk hücresine sığan en büyük 16:9 boyutta. */
-function Grid({ tiles }: { tiles: TrackReferenceOrPlaceholder[] }) {
+function Grid({ tiles, mobile }: { tiles: TrackReferenceOrPlaceholder[]; mobile: boolean }) {
   const n = tiles.length;
-  const cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+  // Telefonda (dikey ekran) 2 kişiye kadar alt alta, sonra 2 sütun
+  const cols = mobile ? (n <= 2 ? 1 : 2) : n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
   const rows = Math.ceil(n / cols);
   return (
     <div
@@ -376,9 +450,10 @@ function ChatPanel({ messages, onSend, persistent, loading, more, onLoadMore }: 
   );
 }
 
-function PeoplePanel({ participants, stage, amOwner, isSpeaker, onSetSpeaker }: {
+function PeoplePanel({ participants, stage, amOwner, isSpeaker, onSetSpeaker, locked, onToggleLock, onModerate }: {
   participants: Participant[]; stage: boolean; amOwner: boolean;
   isSpeaker: (p: Participant) => boolean; onSetSpeaker: (p: Participant, speaker: boolean) => void;
+  locked: boolean; onToggleLock: () => void; onModerate: (p: Participant, action: "kick" | "mute") => void;
 }) {
   const speakers = participants.filter(isSpeaker);
   const listeners = participants.filter((p) => !isSpeaker(p))
@@ -407,12 +482,29 @@ function PeoplePanel({ participants, stage, amOwner, isSpeaker, onSetSpeaker }: 
             </button>
           )
         )}
-        {(!stage || isSpeaker(p)) && (p.isMicrophoneEnabled ? <Mic size={16} className="text-muted" /> : <MicOff size={16} className="text-muted" />)}
+        {(!stage || isSpeaker(p)) && (
+          amOwner && !p.isLocal && p.isMicrophoneEnabled ? (
+            <button onClick={() => onModerate(p, "mute")} title="Mikrofonunu kapat" aria-label={`${p.name} sustur`} className="rounded-lg p-1 text-muted hover:bg-surface-3 hover:text-text"><Mic size={16} /></button>
+          ) : p.isMicrophoneEnabled ? <Mic size={16} className="text-muted" /> : <MicOff size={16} className="text-muted" />
+        )}
+        {amOwner && !p.isLocal && role !== "owner" && (
+          <button onClick={() => onModerate(p, "kick")} title="Görüşmeden çıkar" aria-label={`${p.name} çıkar`} className="rounded-lg p-1 text-muted hover:bg-danger/10 hover:text-danger"><UserX size={16} /></button>
+        )}
       </div>
     );
   };
   return (
     <div className="flex-1 space-y-1 overflow-y-auto px-3 pb-3">
+      {amOwner && (
+        <button onClick={onToggleLock} aria-pressed={locked} className={`mb-3 flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm ${locked ? "border-warning/50 bg-warning/10" : "border-border hover:bg-surface-2"}`}>
+          {locked ? <Lock size={18} className="text-warning" /> : <LockOpen size={18} className="text-muted" />}
+          <span className="flex-1">
+            <span className="block font-medium">{locked ? "Oda kilitli" : "Odayı kilitle"}</span>
+            <span className="block text-xs text-muted">{locked ? "Yeni gelenler senin onayını bekliyor" : "Yeni gelenler önce senin onayını beklesin"}</span>
+          </span>
+          {locked ? <UserCheck size={16} className="text-warning" /> : null}
+        </button>
+      )}
       <div className="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted">
         {stage ? `Konuşmacılar · ${speakers.length}` : `Görüşmede · ${participants.length}`}
       </div>

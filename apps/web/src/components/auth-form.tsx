@@ -98,6 +98,9 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled: b
             <Field name="id" label="E-posta veya kullanıcı adı" autoComplete="username" required />
           )}
           <Field name="password" label="Şifre" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={8} />
+          {mode === "login" && (
+            <div className="-mt-1 text-right"><Link href="/sifremi-unuttum" className="text-xs text-primary hover:underline">Şifremi unuttum</Link></div>
+          )}
 
           {error && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
 
@@ -122,6 +125,11 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled: b
           </>
         )}
 
+        {mode === "register" && (
+          <p className="mt-4 text-center text-xs text-muted">
+            Kayıt olarak <Link href="/gizlilik" className="text-primary hover:underline">Gizlilik ve KVKK Aydınlatma Metni</Link>&apos;ni okuduğunu kabul edersin.
+          </p>
+        )}
         <p className="mt-6 text-center text-sm text-muted">
           {mode === "login" ? (
             <>Hesabın yok mu? <Link href={`/kayit${nextQuery}`} className="font-medium text-primary hover:underline">Kayıt ol</Link></>
@@ -134,7 +142,7 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled: b
   );
 }
 
-function Field({ label, ...props }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+export function Field({ label, ...props }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className="block">
       <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">{label}</span>

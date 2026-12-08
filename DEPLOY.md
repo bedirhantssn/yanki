@@ -2,6 +2,29 @@
 
 Hedef: `https://alanadiniz.com` adresinden herkes tarayıcısıyla görüşmeye katılabilsin.
 
+## En kolay yol: Vercel + Neon + LiveKit Cloud (ücretsiz, sunucu ve alan adı gerekmez)
+
+Sunucu kiralamadan, alan adı almadan, birkaç tıklamayla. Site `https://yanki-XXXX.vercel.app` gibi bir adreste açılır (HTTPS hazır; kamera/mikrofon için HTTPS şart). İsterseniz sonradan kendi alan adınızı Vercel'e bağlarsınız.
+
+1. **Kod GitHub'da olmalı** (Vercel oradan çeker).
+2. **Veritabanı — Neon** (neon.tech, ücretsiz): hesap aç → *New project* (bölge: Frankfurt) → *Connection string*'i kopyala (*Pooled connection* seçili olsun). Bu `DATABASE_URL`.
+3. **LiveKit Cloud** (cloud.livekit.io): proje aç → *Settings → Keys*: üç değer var:
+   - `LIVEKIT_URL` → `wss://projeniz-xxxx.livekit.cloud`
+   - `LIVEKIT_API_KEY` → `API` ile başlayan kısa değer
+   - `LIVEKIT_API_SECRET` → uzun gizli değer (yalnızca oluştururken bir kez gösterilir)
+4. **Vercel** (vercel.com, GitHub ile giriş): *Add New → Project* → `yanki` deposunu seç:
+   - **Root Directory:** `apps/web`
+   - **Build Command:** `pnpm db:migrate && pnpm build` (her yayında veritabanı tablolarını günceller)
+   - **Environment Variables:** `DATABASE_URL`, `BETTER_AUTH_SECRET` (rastgele uzun bir metin; ör. 1password/bitwarden'ın şifre üreticisi veya `openssl rand -base64 32`), `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
+   - *Deploy* → çıkan adresi kopyala → **`BETTER_AUTH_URL`** olarak ekle (ör. `https://yanki-xxxx.vercel.app`) → *Redeploy*
+5. **(İsteğe bağlı) E-posta — Resend** (resend.com): API anahtarı al → `RESEND_API_KEY`. Kendi alan adınız yoksa yalnızca kendi e-postanıza gönderebilir; herkese göndermek için alan adı doğrulaması gerekir (`MAIL_FROM=Yankı <bildirim@alanadiniz.com>`). Anahtar yokken doğrulama/şifre e-postaları gönderilmez, Vercel kayıtlarına yazılır.
+
+Bu yolda bilinen sınır: mesaj hız sınırı her sunucu örneğinin belleğinde tutulur (Vercel birden çok örnek açabilir), yani sınır gevşek uygulanır. Büyüyünce Redis'e (ör. Upstash) taşınmalı.
+
+---
+
+## Kendi sunucunuzda (VPS + Docker)
+
 ## Sizin yapmanız gerekenler (kısa liste)
 
 | # | Ne | Nereden | Tahmini maliyet |

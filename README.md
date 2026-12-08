@@ -48,4 +48,5 @@ Sunucuya kurulum için: [DEPLOY.md](DEPLOY.md) (Docker + otomatik HTTPS, LiveKit
 cd apps/web && pnpm build && pnpm start   # ayrı terminalde
 node e2e/flow.e2e.cjs                     # boş veritabanı bekler
 node e2e/call.e2e.cjs                     # LiveKit çalışıyor olmalı; boş veritabanı bekler
+YANKI_SERVER_LOG=sunucu.log node e2e/extras.e2e.cjs   # şifre sıfırlama, bekleme odası, moderasyon, telefon
 ```

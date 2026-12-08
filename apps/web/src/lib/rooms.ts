@@ -1,6 +1,6 @@
 import "server-only";
 import { randomInt, randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt } from "drizzle-orm";
 import { db, schema } from "@/db";
 
 const { room, roomVisit } = schema;
@@ -76,4 +76,42 @@ export async function listMyRooms(userId: string) {
 
 export async function deleteRoom(roomId: string, userId: string) {
   await db.delete(room).where(and(eq(room.id, roomId), eq(room.ownerId, userId)));
+}
+
+// ── Kilit ve bekleme odası ───────────────────────────────────────────────────
+
+const REQUEST_TTL_MS = 30 * 60 * 1000;
+
+export async function setLocked(roomId: string, locked: boolean) {
+  await db.update(room).set({ locked }).where(eq(room.id, roomId));
+}
+
+export async function createJoinRequest(roomId: string, name: string, userId: string | null) {
+  const id = randomUUID();
+  await db.insert(schema.joinRequest).values({ id, roomId, name, userId });
+  return id;
+}
+
+export async function getJoinRequest(roomId: string, id: string) {
+  const rows = await db.select().from(schema.joinRequest)
+    .where(and(eq(schema.joinRequest.id, id), eq(schema.joinRequest.roomId, roomId))).limit(1);
+  const r = rows[0];
+  if (!r || Date.now() - r.createdAt.getTime() > REQUEST_TTL_MS) return null;
+  return r;
+}
+
+export async function listPendingRequests(roomId: string) {
+  const since = new Date(Date.now() - REQUEST_TTL_MS);
+  return db.select({ id: schema.joinRequest.id, name: schema.joinRequest.name, createdAt: schema.joinRequest.createdAt })
+    .from(schema.joinRequest)
+    .where(and(eq(schema.joinRequest.roomId, roomId), eq(schema.joinRequest.status, "pending"), gt(schema.joinRequest.createdAt, since)))
+    .orderBy(schema.joinRequest.createdAt);
+}
+
+export async function decideJoinRequest(roomId: string, id: string, admit: boolean) {
+  const rows = await db.update(schema.joinRequest)
+    .set({ status: admit ? "admitted" : "denied" })
+    .where(and(eq(schema.joinRequest.id, id), eq(schema.joinRequest.roomId, roomId), eq(schema.joinRequest.status, "pending")))
+    .returning({ id: schema.joinRequest.id });
+  return rows.length > 0;
 }

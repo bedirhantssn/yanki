@@ -18,7 +18,7 @@ async function HomeLoader() {
   const rooms = u ? await listMyRooms(u.id) : [];
   return (
     <Home
-      me={u ? { id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null } : null}
+      me={u ? { id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null, emailVerified: u.emailVerified } : null}
       rooms={rooms.map((r) => ({ id: r.id, code: r.code, name: r.name, kind: r.kind, mine: r.mine }))}
     />
   );

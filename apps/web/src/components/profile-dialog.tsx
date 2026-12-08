@@ -1,16 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { X, Loader2 } from "lucide-react";
+import { X, Loader2, MailWarning, MailCheck } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 
-export type Me = { id: string; name: string; username: string | null; email: string; image: string | null };
+export type Me = { id: string; name: string; username: string | null; email: string; image: string | null; emailVerified?: boolean };
 
 export function ProfileDialog({ me, onClose, onSaved }: { me: Me; onClose: () => void; onSaved: (m: Me) => void }) {
   const [name, setName] = useState(me.name);
   const [username, setUsername] = useState(me.username ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [verifySent, setVerifySent] = useState(false);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -35,6 +36,16 @@ export function ProfileDialog({ me, onClose, onSaved }: { me: Me; onClose: () =>
             <div>
               <h2 className="text-xl font-bold">Profil</h2>
               <p className="text-sm text-muted">{me.email}</p>
+              {me.emailVerified === false && (
+                verifySent ? (
+                  <p className="mt-1 flex items-center gap-1 text-xs text-success"><MailCheck size={12} /> Doğrulama e-postası gönderildi</p>
+                ) : (
+                  <button type="button" onClick={async () => { await authClient.sendVerificationEmail({ email: me.email, callbackURL: "/" }); setVerifySent(true); }}
+                    className="mt-1 flex items-center gap-1 text-xs text-warning hover:underline">
+                    <MailWarning size={12} /> E-posta doğrulanmadı · doğrulama e-postası gönder
+                  </button>
+                )
+              )}
             </div>
             <button type="button" onClick={onClose} aria-label="Kapat" className="rounded-lg p-1 text-muted hover:bg-surface-2 hover:text-text"><X size={18} /></button>
           </div>

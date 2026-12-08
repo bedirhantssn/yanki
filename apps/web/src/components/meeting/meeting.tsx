@@ -1,22 +1,23 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Mic, MicOff, Video, VideoOff, Radio, Headphones, AlertTriangle, Settings2, Loader2, WifiOff } from "lucide-react";
+import { Mic, MicOff, Video, VideoOff, Radio, Headphones, AlertTriangle, Settings2, Loader2, WifiOff, Lock, UserX } from "lucide-react";
 import { Logo } from "../logo";
 import { ThemeToggle, UserMenu } from "../user-menu";
 import type { Me } from "../profile-dialog";
 import { VideoTile } from "./video-tile";
 import { CircleBtn } from "./ui";
 import { useAudioLevel, useLocalMedia, type MediaError } from "./use-local-media";
-import type { Join } from "./call";
+import type { Join, LeaveReason } from "./call";
 
 // Görüşme ekranı (LiveKit) yalnızca "Katıl"a basınca yüklenir; ilk sayfa hafif kalır.
 const Call = dynamic(() => import("./call").then((m) => m.Call));
 
-export type MeetingRoom = { code: string; name: string; kind: "meeting" | "stage"; isOwner: boolean; persistent: boolean };
-type Phase = { at: "prejoin" } | { at: "call"; join: Join } | { at: "left"; reason: "left" | "lost" };
+export type MeetingRoom = { code: string; name: string; kind: "meeting" | "stage"; isOwner: boolean; persistent: boolean; locked: boolean };
+type Exit = LeaveReason | "denied";
+type Phase = { at: "prejoin" } | { at: "waiting"; requestId: string } | { at: "call"; join: Join } | { at: "left"; reason: Exit };
 
 const GUEST_KEY = "yanki:guestName";
 
@@ -31,27 +32,42 @@ export function Meeting({ room, me }: { room: MeetingRoom; me: Me | null }) {
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
 
+  /** Anahtar al ve görüşmeye geç. Oda kilitliyse bekleme odasına düş. */
+  async function enter(requestId?: string) {
+    const res = await fetch(`/api/rooms/${room.code}/token`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: name.trim(), requestId }),
+    });
+    const data = await res.json();
+    if (res.status === 423 && !requestId) {
+      const rq = await fetch(`/api/rooms/${room.code}/requests`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: name.trim() }),
+      });
+      if (rq.status === 409) return enter(); // bu arada kilit açıldı
+      const d = await rq.json();
+      if (!rq.ok) throw new Error(d.error ?? "Katılınamadı");
+      setPhase({ at: "waiting", requestId: d.id });
+      return;
+    }
+    if (!res.ok) throw new Error(data.error ?? "Katılınamadı");
+    if (!me) localStorage.setItem(GUEST_KEY, name.trim());
+    const j: Join = {
+      ...data,
+      mic: !listener && media.micOn && media.hasAudio,
+      cam: !listener && media.camOn && media.hasVideo,
+      micId: media.stream?.getAudioTracks()[0]?.getSettings().deviceId,
+      camId: media.stream?.getVideoTracks()[0]?.getSettings().deviceId,
+    };
+    media.stopAll(); // önizleme kamerasını bırak; LiveKit kendi parçalarını açacak
+    setPhase({ at: "call", join: j });
+  }
+
   async function join() {
     setJoining(true);
     setJoinError(null);
     try {
-      const res = await fetch(`/api/rooms/${room.code}/token`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: name.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Katılınamadı");
-      if (!me) localStorage.setItem(GUEST_KEY, name.trim());
-      const j: Join = {
-        ...data,
-        mic: !listener && media.micOn && media.hasAudio,
-        cam: !listener && media.camOn && media.hasVideo,
-        micId: media.stream?.getAudioTracks()[0]?.getSettings().deviceId,
-        camId: media.stream?.getVideoTracks()[0]?.getSettings().deviceId,
-      };
-      media.stopAll(); // önizleme kamerasını bırak; LiveKit kendi parçalarını açacak
-      setPhase({ at: "call", join: j });
+      await enter();
     } catch (e) {
       setJoinError(e instanceof Error ? e.message : "Katılınamadı");
     } finally {
@@ -61,6 +77,16 @@ export function Meeting({ room, me }: { room: MeetingRoom; me: Me | null }) {
 
   if (phase.at === "left") {
     return <LeftScreen room={room} reason={phase.reason} onRejoin={() => window.location.reload()} />;
+  }
+  if (phase.at === "waiting") {
+    return (
+      <Waiting
+        room={room} requestId={phase.requestId}
+        onAdmitted={(id) => enter(id).catch((e) => { setJoinError(e instanceof Error ? e.message : "Katılınamadı"); setPhase({ at: "prejoin" }); })}
+        onDenied={() => { media.stopAll(); setPhase({ at: "left", reason: "denied" }); }}
+        onCancel={() => setPhase({ at: "prejoin" })}
+      />
+    );
   }
   if (phase.at === "call") {
     return <Call room={room} join={phase.join} onLeave={(reason) => setPhase({ at: "left", reason })} />;
@@ -157,6 +183,11 @@ function PreJoin({ room, me, media, listener, name, setName, onJoin, joining, er
           )}
 
           {error && <p role="alert" className="mt-4 rounded-xl bg-danger/10 px-4 py-2 text-sm text-danger">{error}</p>}
+          {!me && (
+            <p className="mt-3 text-left text-xs text-muted">
+              Katılarak <Link href="/gizlilik" target="_blank" className="text-primary hover:underline">Gizlilik ve KVKK Aydınlatma Metni</Link>&apos;ni okuduğunu kabul edersin.
+            </p>
+          )}
 
           <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">
             <button
@@ -216,16 +247,51 @@ function MediaErrorBanner({ error }: { error: Exclude<MediaError, null> }) {
 
 /* ───────────────────────── Ayrıldıktan sonra ───────────────────────── */
 
-function LeftScreen({ room, reason, onRejoin }: { room: MeetingRoom; reason: "left" | "lost"; onRejoin: () => void }) {
+function LeftScreen({ room, reason, onRejoin }: { room: MeetingRoom; reason: Exit; onRejoin: () => void }) {
+  const title = { left: "Görüşmeden ayrıldın", lost: "Bağlantı kesildi", kicked: "Oda sahibi seni görüşmeden çıkardı", denied: "Oda sahibi katılma isteğini reddetti" }[reason];
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-6 p-6 text-center">
       {reason === "lost" && <WifiOff size={36} className="text-warning" />}
-      <h1 className="text-3xl font-bold">{reason === "lost" ? "Bağlantı kesildi" : "Görüşmeden ayrıldın"}</h1>
+      {(reason === "kicked" || reason === "denied") && <UserX size={36} className="text-danger" />}
+      <h1 className="text-3xl font-bold">{title}</h1>
       <p className="text-muted">{room.name}</p>
       <div className="flex gap-3">
         <button onClick={onRejoin} className="rounded-full border border-border px-6 py-2.5 font-medium hover:bg-surface-2">Tekrar katıl</button>
         <Link href="/" className="rounded-full brand-gradient px-6 py-2.5 font-semibold text-white hover:brightness-110">Ana sayfaya dön</Link>
       </div>
+    </div>
+  );
+}
+
+/* ───────────────────────── Bekleme odası ───────────────────────── */
+
+function Waiting({ room, requestId, onAdmitted, onDenied, onCancel }: {
+  room: MeetingRoom; requestId: string; onAdmitted: (id: string) => void; onDenied: () => void; onCancel: () => void;
+}) {
+  useEffect(() => {
+    let done = false;
+    const tick = async () => {
+      const r = await fetch(`/api/rooms/${room.code}/requests/${requestId}`).catch(() => null);
+      if (done || !r) return;
+      if (!r.ok) { done = true; onDenied(); return; }
+      const d: { status: string; locked: boolean } = await r.json();
+      if (d.status === "admitted" || !d.locked) { done = true; onAdmitted(requestId); }
+      else if (d.status === "denied") { done = true; onDenied(); }
+    };
+    const t = setInterval(tick, 2000);
+    tick();
+    return () => { done = true; clearInterval(t); };
+  }, [room.code, requestId, onAdmitted, onDenied]);
+
+  return (
+    <div className="flex min-h-full flex-col items-center justify-center gap-6 p-6 text-center">
+      <span className="flex h-20 w-20 items-center justify-center rounded-full bg-warning/15 text-warning"><Lock size={34} /></span>
+      <h1 className="text-3xl font-bold">Katılma isteğin gönderildi</h1>
+      <p className="max-w-md text-muted">
+        <span className="font-medium text-text">{room.name}</span> kilitli. Oda sahibi seni içeri aldığında otomatik olarak katılacaksın.
+      </p>
+      <Loader2 size={28} className="animate-spin text-primary" />
+      <button onClick={onCancel} className="rounded-full border border-border px-6 py-2.5 font-medium hover:bg-surface-2">Vazgeç</button>
     </div>
   );
 }

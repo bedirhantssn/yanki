@@ -27,8 +27,8 @@ async function RoomLoader({ params }: { params: PageProps<"/[code]">["params"] }
 
   return (
     <Meeting
-      room={{ code: room.code, name: room.name, kind: room.kind, isOwner: u?.id === room.ownerId, persistent: room.persistent }}
-      me={u ? { id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null } : null}
+      room={{ code: room.code, name: room.name, kind: room.kind, isOwner: u?.id === room.ownerId, persistent: room.persistent, locked: room.locked }}
+      me={u ? { id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null, emailVerified: u.emailVerified } : null}
     />
   );
 }

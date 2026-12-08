@@ -64,3 +64,17 @@ export const timeOf = (ts: number) => {
   const today = new Date().toDateString() === d.toDateString();
   return d.toLocaleString("tr-TR", today ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 };
+
+/** Telefon genişliğinde miyiz? (640px altı) */
+export function useIsMobile() {
+  return useSyncExternalStore(
+    (cb) => { const m = window.matchMedia("(max-width: 639px)"); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); },
+    () => window.matchMedia("(max-width: 639px)").matches,
+    () => false,
+  );
+}
+
+/** Tarayıcı ekran paylaşımını destekliyor mu? (telefon tarayıcılarının çoğu desteklemez) */
+export function useCanShareScreen() {
+  return useSyncExternalStore(() => () => {}, () => typeof navigator.mediaDevices?.getDisplayMedia === "function", () => true);
+}

@@ -3,6 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { username } from "better-auth/plugins";
 import { db, schema } from "@/db";
+import { mailTemplate, sendMail } from "./mail";
 
 const google =
   process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
@@ -25,6 +26,32 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
+    resetPasswordTokenExpiresIn: 60 * 60,      // 1 saat
+    revokeSessionsOnPasswordReset: true,       // şifre değişince diğer cihazlardaki oturumlar kapanır
+    sendResetPassword: async ({ user, url }) => {
+      const m = mailTemplate({
+        title: "Şifreni sıfırla",
+        intro: `Merhaba ${user.name}, Yankı hesabın için şifre sıfırlama isteği aldık.`,
+        button: "Yeni şifre belirle",
+        url,
+        note: "Bu bağlantı 1 saat geçerlidir. İsteği sen yapmadıysan bu e-postayı yok sayabilirsin.",
+      });
+      await sendMail(user.email, "Yankı: şifre sıfırlama", m.html, m.text);
+    },
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    autoSignInAfterVerification: true,
+    sendVerificationEmail: async ({ user, url }) => {
+      const m = mailTemplate({
+        title: "E-postanı doğrula",
+        intro: `Merhaba ${user.name}, Yankı'ya hoş geldin! Hesabını doğrulamak için butona tıkla.`,
+        button: "E-postamı doğrula",
+        url,
+        note: "Bu hesabı sen açmadıysan bu e-postayı yok sayabilirsin.",
+      });
+      await sendMail(user.email, "Yankı: e-postanı doğrula", m.html, m.text);
+    },
   },
   socialProviders: google,
   user: {
