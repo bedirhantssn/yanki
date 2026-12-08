@@ -118,13 +118,14 @@ LiveKit ayarında `max_participants: 0` (sınırsız) olarak bırakıldı.
 |---|---|---|---|
 | Gece (zemin) | `#0B0E14` | `#F4F6FA` | Arka plan |
 | Panel | `#11151F` | `#FFFFFF` | Kenar çubukları |
-| **Yankı Turkuaz** | `#22D3C5` | `#0FB5A8` | Ana vurgu, konuşan halkası, canlı |
-| **Gece Moru** | `#7C5CFF` | `#6345F0` | Marka, gradyan |
+| **Yankı Mavisi** | `#4C8DFF` | `#2F6FE8` | Ana vurgu, butonlar, bağlantılar |
+| **Gece Moru** | `#9B5CFF` | `#7C3AED` | İkinci vurgu |
+| **Marka geçişi** | mavi → mor (135°) | | Logo, seçili sunucu, konuşan halkası |
 | Başarılı | `#3DDC97` | | Çevrimiçi, bağlandı |
 | Uyarı | `#FFB547` | | Boşta |
 | Tehlike | `#FF5A6E` | | Ayrıl, susturuldu |
 
-Discord'un "blurple"ından bilinçli olarak uzak durduk; turkuaz-mor gradyanı ayırt edici.
+Discord'un "blurple"ından bilinçli olarak uzak durduk; markanın kimliği düz bir renk değil, mavi→mor geçişi; bu onu ayırt edici kılıyor.
 
 ## Kaynaklar
 

@@ -5,12 +5,12 @@ export type Channel = { id: string; name: string; kind: "text" | "voice" | "stag
 export type Message = { id: string; author: string; time: string; text: string };
 
 export const members: Member[] = [
-  { id: "u1", name: "Emre", color: "#22d3c5", status: "online" },
-  { id: "u2", name: "Deniz", color: "#7c5cff", status: "online" },
+  { id: "u1", name: "Emre", color: "#4c8dff", status: "online" },
+  { id: "u2", name: "Deniz", color: "#9b5cff", status: "online" },
   { id: "u3", name: "Ada", color: "#ffb547", status: "idle" },
   { id: "u4", name: "Kaan", color: "#ff5a6e", status: "online" },
   { id: "u5", name: "Selin", color: "#3ddc97", status: "online" },
-  { id: "u6", name: "Mert", color: "#5fa8ff", status: "offline" },
+  { id: "u6", name: "Mert", color: "#22d3c5", status: "offline" },
 ];
 
 export const servers = [
