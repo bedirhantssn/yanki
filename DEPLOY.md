@@ -15,7 +15,7 @@ Sunucu kiralamadan, alan adı almadan, birkaç tıklamayla. Site `https://yanki-
 4. **Vercel** (vercel.com, GitHub ile giriş): *Add New → Project* → `yanki` deposunu seç:
    - **Root Directory:** `apps/web`
    - **Build Command:** `apps/web/vercel.json` içinde hazır: `pnpm db:migrate && pnpm build` (her yayında veritabanı tablolarını günceller)
-   - **Environment Variables:** `DATABASE_URL`, `BETTER_AUTH_SECRET` (rastgele uzun bir metin; ör. 1password/bitwarden'ın şifre üreticisi veya `openssl rand -base64 32`), `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
+   - **Environment Variables:** `DATABASE_URL` (Neon → *Bağlan* → **havuzlu**, adreste `-pooler` var), `DATABASE_URL_UNPOOLED` (aynı pencerede *Connection pooling* kapalıyken çıkan **doğrudan** adres; tablo güncellemeleri bununla yapılır), `BETTER_AUTH_SECRET` (rastgele uzun bir metin; ör. 1password/bitwarden'ın şifre üreticisi veya `openssl rand -base64 32`), `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
    - *Deploy* → çıkan adresi kopyala → **`BETTER_AUTH_URL`** olarak ekle (ör. `https://yanki-xxxx.vercel.app`) → *Redeploy*
 5. **(İsteğe bağlı) E-posta — Resend** (resend.com): API anahtarı al → `RESEND_API_KEY`. Kendi alan adınız yoksa yalnızca kendi e-postanıza gönderebilir; herkese göndermek için alan adı doğrulaması gerekir (`MAIL_FROM=Yankı <bildirim@alanadiniz.com>`). Anahtar yokken doğrulama/şifre e-postaları gönderilmez, Vercel kayıtlarına yazılır.
 

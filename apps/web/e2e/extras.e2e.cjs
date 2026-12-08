@@ -49,7 +49,9 @@ const lastLink = (re) => { const all = [...fs.readFileSync(LOG, "utf8").matchAll
   await r.click("button:has-text('Şifreyi değiştir')");
   await r.waitForSelector("text=Şifren değişti");
   await r.goto(resetLink);
-  ok(await r.isVisible("text=Bağlantı geçersiz"), "Kullanılmış sıfırlama bağlantısı ikinci kez çalışmıyor");
+  const invalid = await r.waitForSelector("text=Bağlantı geçersiz", { timeout: 8000 }).then(() => true, () => false);
+  if (!invalid) console.log("     ikinci açılışta adres:", r.url().replace(/token=[^&]+/, "token=…"), "| başlık:", await r.textContent("h1").catch(() => "?"));
+  ok(invalid, "Kullanılmış sıfırlama bağlantısı ikinci kez çalışmıyor");
   await r.goto(BASE + "/giris");
   await r.fill("input[name=id]", "emre3"); await r.fill("input[name=password]", "eskisifre123");
   await r.click("button:has-text('Giriş yap')"); await r.waitForSelector("p[role=alert]");
