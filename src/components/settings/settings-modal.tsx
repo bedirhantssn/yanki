@@ -11,6 +11,7 @@ import { Avatar } from "../avatar";
 import { useRouter } from "next/navigation";
 import { uploadImage } from "@/lib/shrink";
 import { Portal } from "../portal";
+import { ACTIVITY_TYPES, activityText, type Activity } from "@/lib/activity";
 import { DECORATIONS, EFFECTS, NAME_STYLES, THEMES, isCustom } from "@/lib/cosmetics";
 import { ProfileEffect } from "../profile-effect";
 
@@ -414,11 +415,12 @@ function ProfileTab({ me }: { me: Me }) {
   const [effect, setEffect] = useState<string | null>(null);
   const [nameStyle, setNameStyle] = useState<string | null>(null);
   const [theme, setTheme] = useState<string | null>(null);
+  const [activity, setActivity] = useState<Activity | null>(null);
   useEffect(() => {
     let off = false;
     fetch(`/api/users/${me.id}`).then((r) => r.json()).then((d) => {
       if (off) return;
-      setBio(d.bio ?? ""); setTag(d.tag ?? ""); setBannerImage(d.bannerImage ?? null); setBanner(d.bannerColor); setCustom(d.customStatus ?? ""); setStatus(d.status); setCreated(d.createdAt); setDeco(d.deco ?? null); setEffect(d.effect ?? null); setNameStyle(d.nameStyle ?? null); setTheme(d.theme ?? null); setLoaded(true);
+      setBio(d.bio ?? ""); setTag(d.tag ?? ""); setBannerImage(d.bannerImage ?? null); setBanner(d.bannerColor); setCustom(d.customStatus ?? ""); setStatus(d.status); setCreated(d.createdAt); setDeco(d.deco ?? null); setEffect(d.effect ?? null); setNameStyle(d.nameStyle ?? null); setTheme(d.theme ?? null); setActivity(d.activity ?? null); setLoaded(true);
     }).catch(() => setLoaded(true));
     return () => { off = true; };
   }, [me.id]);
@@ -470,6 +472,7 @@ function ProfileTab({ me }: { me: Me }) {
             </div>
           </label>
           <Cosmetics me={me} theme={theme} setTheme={setTheme} deco={deco} setDeco={setDeco} effect={effect} setEffect={setEffect} nameStyle={nameStyle} setNameStyle={setNameStyle} image={image} />
+          <ActivityEditor value={activity} onChange={setActivity} />
           <label className="block"><Label>Özel durum</Label><input value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={80} placeholder="ör. Kod yazıyorum 🚀" className={inputCls} /></label>
           <label className="block">
             <Label>Hakkımda</Label>
@@ -482,7 +485,7 @@ function ProfileTab({ me }: { me: Me }) {
         </div>
         <div>
           <Label>Önizleme</Label>
-          <ProfileCard p={{ id: me.id, name: me.name, username: me.username, image, bannerImage, tag: tag || null, status, customStatus: custom || null, bio: bio || null, bannerColor: banner, createdAt: created, deco, effect, nameStyle, theme }} />
+          <ProfileCard p={{ id: me.id, name: me.name, username: me.username, image, bannerImage, tag: tag || null, status, customStatus: custom || null, bio: bio || null, bannerColor: banner, createdAt: created, deco, effect, nameStyle, theme, activity }} />
         </div>
       </div>
     </div>
@@ -556,6 +559,43 @@ function Cosmetics({ me, image, deco, setDeco, effect, setEffect, nameStyle, set
             </button>
           ))}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Etkinlik durumu: "Oynuyor: Valorant". Hemen kaydedilir (formdan bağımsız). */
+function ActivityEditor({ value, onChange }: { value: Activity | null; onChange: (a: Activity | null) => void }) {
+  const [type, setType] = useState<Activity["type"]>(value?.type ?? "playing");
+  const [name, setName] = useState(value?.name ?? "");
+  const [details, setDetails] = useState(value?.details ?? "");
+  const [err, setErr] = useState<string | null>(null);
+  const save = async (a: { type: string; name: string; details: string } | null) => {
+    setErr(null);
+    const r = await fetch("/api/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ activity: a }) });
+    if (!r.ok) { setErr((await r.json().catch(() => ({}))).error ?? "Kaydedilemedi"); return; }
+    onChange(a ? { type: a.type as Activity["type"], name: a.name.trim(), details: a.details.trim() || null, since: Date.now() } : null);
+    if (!a) { setName(""); setDetails(""); }
+  };
+  return (
+    <div className="rounded-2xl border border-border p-4">
+      <Label>Etkinlik durumu</Label>
+      <p className="-mt-1 mb-3 text-xs text-muted">Arkadaşların ve Evren üyeleri ne yaptığını görür. Tarayıcı oyunları kendisi algılayamadığı için buradan seçiyorsun.</p>
+      <div className="flex flex-wrap gap-1.5">
+        {ACTIVITY_TYPES.map((t) => (
+          <button key={t.id} type="button" onClick={() => setType(t.id)} aria-pressed={type === t.id}
+            className={`rounded-xl border px-3 py-1.5 text-sm ${type === t.id ? "border-primary bg-primary/15" : "border-border hover:border-primary/50"}`}>{t.emoji} {t.label}</button>
+        ))}
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} placeholder={type === "listening" ? "ör. Spotify" : type === "watching" ? "ör. YouTube" : "ör. Valorant"} aria-label="Etkinlik adı" className={inputCls} />
+        <input value={details} onChange={(e) => setDetails(e.target.value)} maxLength={64} placeholder="Ayrıntı (isteğe bağlı)" aria-label="Etkinlik ayrıntısı" className={inputCls} />
+      </div>
+      {err && <p role="alert" className="mt-2 text-sm text-danger">{err}</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" disabled={!name.trim()} onClick={() => save({ type, name, details })} className="rounded-full brand-gradient px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50">Etkinliği göster</button>
+        {value && <button type="button" onClick={() => save(null)} className="rounded-full border border-border px-4 py-1.5 text-sm">Temizle</button>}
+        {value && <span className="text-sm text-success" data-current-activity>{activityText(value)}</span>}
       </div>
     </div>
   );

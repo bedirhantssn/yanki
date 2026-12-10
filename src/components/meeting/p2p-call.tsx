@@ -9,6 +9,7 @@ import type { MeetingRoom } from "./meeting";
 import type { ChatMessage } from "@/lib/chat-types";
 import { registerCall, unregisterCall, useVoice } from "@/lib/voice-store";
 import { usePrefs } from "@/lib/prefs";
+import { playSound } from "@/lib/sound-player";
 
 type P2PJoin = Extract<Join, { mode: "p2p" }>;
 
@@ -22,11 +23,16 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
   const { toast, flash } = useToast();
   const chatSubs = useRef(new Set<(m: ChatMessage) => void>());
   const onLeaveRef = useRef(onLeave);
+  const deafRef = useRef(false);
   useEffect(() => { onLeaveRef.current = onLeave; });
 
   useEffect(() => {
     const off = mesh.onEvent((e) => {
       if (e.type === "chat") chatSubs.current.forEach((cb) => cb(e.message));
+      else if (e.type === "sound") {
+        if (!deafRef.current) playSound(e.sound);
+        flash(`${e.sound.by ?? "Biri"}: ${e.sound.emoji ?? "🔊"} ${e.sound.name}`);
+      }
       else if (e.type === "muted") flash("Oda sahibi mikrofonunu kapattı");
       else if (e.type === "error") flash(e.text);
       else onLeaveRef.current(e.type === "kicked" ? "kicked" : "lost");
@@ -45,6 +51,7 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
   }, [mesh, snap.mic, snap.cam, snap.screen]);
   useEffect(() => () => unregisterCall(), []);
   const { deafened } = useVoice();
+  useEffect(() => { deafRef.current = deafened; }, [deafened]);
   const { speakerId } = usePrefs();
 
   const subscribeChat = useCallback((cb: (m: ChatMessage) => void) => {
@@ -99,6 +106,13 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
     watchScreen: (id, on) => mesh.watch(id, on),
     leave: () => { mesh.leave(); onLeave("left"); },
     subscribeChat,
+    soundboard: {
+      list: () => fetch(`/api/rooms/${room.code}/sounds?token=${encodeURIComponent(join.token)}`).then((r) => r.json()),
+      play: async (sound) => {
+        const r = await fetch(`/api/rooms/${room.code}/sounds`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: join.token, sound }) });
+        return r.ok ? null : ((await r.json().catch(() => ({}))).error ?? "Çalınamadı");
+      },
+    },
   };
 
   // Doğrudan bağlantıda herkes herkese ayrı görüntü gönderir; kalabalıkta uyar

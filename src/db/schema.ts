@@ -18,6 +18,7 @@ export const user = pgTable("user", {
   bannerColor: text("banner_color"),            // profil afişinin rengi (#rrggbb)
   bannerImage: text("banner_image"),            // profil afişi resmi (/api/media/…)
   tag: text("tag"),
+  activity: jsonb("activity").$type<{ type: "playing" | "listening" | "watching" | "streaming" | "competing"; name: string; details?: string | null; since: number } | null>(), // "Oynuyor: …"
   avatarDecoration: text("avatar_decoration"), // avatar çerçevesi (lib/cosmetics.ts)
   profileEffect: text("profile_effect"),       // profil kartı efekti (alev, yıldız yağmuru…)
   nameStyle: text("name_style"),               // renkli/parlayan ad stili
@@ -277,6 +278,32 @@ export const dm = pgTable("dm", {
   roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
   lastMessageAt: timestamp("last_message_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("dm_pair_idx").on(t.userA, t.userB), index("dm_b_idx").on(t.userB)]);
+
+/** Grup DM (en fazla 10 kişi). */
+export const groupDm = pgTable("group_dm", {
+  id: text("id").primaryKey(),
+  roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
+  name: text("name"),
+  ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+  lastMessageAt: timestamp("last_message_at").notNull().defaultNow(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const groupDmMember = pgTable("group_dm_member", {
+  groupId: text("group_id").notNull().references(() => groupDm.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  joinedAt: timestamp("joined_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index("group_dm_member_user_idx").on(t.userId)]);
+
+/** Ses panosu: Evren'e yüklenen kısa sesler (ses /api/media/sound-<kimlik>). */
+export const soundboardSound = pgTable("soundboard_sound", {
+  id: text("id").primaryKey(),
+  spaceId: text("space_id").notNull().references(() => space.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  emoji: text("emoji"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("soundboard_space_idx").on(t.spaceId)]);
 
 // ── Roller ────────────────────────────────────────────────────────────────────
 

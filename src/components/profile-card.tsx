@@ -8,6 +8,7 @@ import { Portal } from "./portal";
 import { TagBadge } from "./name";
 import { ProfileEffect } from "./profile-effect";
 import { THEME_RE } from "@/lib/cosmetics";
+import { ACTIVITY_TYPES, elapsed, type Activity } from "@/lib/activity";
 
 export type Presence = "online" | "idle" | "dnd" | "invisible" | "offline";
 export const presenceLabel: Record<Presence, string> = {
@@ -40,7 +41,7 @@ export function AvatarWithStatus({ name, seed, src, size, presence, ring, deco }
 export type Profile = {
   id: string; name: string; username: string | null; image?: string | null; tag?: string | null; bannerImage?: string | null; status: Presence; customStatus: string | null;
   bio: string | null; bannerColor: string | null; createdAt: number;
-  deco?: string | null; effect?: string | null; nameStyle?: string | null; theme?: string | null;
+  deco?: string | null; effect?: string | null; nameStyle?: string | null; theme?: string | null; activity?: Activity | null;
   relation?: "self" | "friend" | "incoming" | "outgoing" | "none";
 };
 
@@ -66,6 +67,7 @@ export function ProfileCard({ p, actions }: { p: Profile; actions?: React.ReactN
         <h3 className="flex items-center text-xl font-bold tracking-tight"><span className={p.nameStyle ? `ns ns-${p.nameStyle}` : ""} data-name-style={p.nameStyle ?? undefined}>{p.name}</span><TagBadge tag={p.tag} /></h3>
         {p.username && <p className="text-sm text-muted">@{p.username}</p>}
         {p.customStatus && <p className="mt-2 rounded-xl bg-surface-2 px-3 py-2 text-sm">{p.customStatus}</p>}
+        {p.activity && p.status !== "offline" && <ActivityBox a={p.activity} />}
         <div className="mt-4 space-y-3 rounded-2xl bg-black/20 p-4 text-sm">
           {p.bio && (
             <div>
@@ -150,6 +152,26 @@ function ProfileActions({ p, onChange, onClose }: { p: Profile; onChange: (r: Pr
         {p.relation !== "friend" && <button disabled={busy} onClick={message} title="Mesaj gönder" aria-label="Mesaj gönder" className={`${btn} border border-border bg-surface-2 px-3`}><MessageSquare size={15} /></button>}
       </div>
       {error && <p role="alert" className="rounded-lg bg-black/60 px-2 py-1 text-xs text-danger">{error}</p>}
+    </div>
+  );
+}
+
+/** Profil kartında "OYNUYOR" kutusu. */
+function ActivityBox({ a }: { a: Activity }) {
+  const t = ACTIVITY_TYPES.find((x) => x.id === a.type);
+  const [now] = useState(() => Date.now());
+  if (!t) return null;
+  return (
+    <div className="mt-3 rounded-2xl bg-black/25 p-3" data-activity-box={a.name}>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">{t.label}</p>
+      <div className="mt-2 flex items-center gap-3">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl brand-gradient text-2xl">{t.emoji}</span>
+        <span className="min-w-0">
+          <b className="block truncate">{a.name}</b>
+          {a.details && <span className="block truncate text-sm text-muted">{a.details}</span>}
+          <span className="block text-xs text-success">{elapsed(a.since, now)}</span>
+        </span>
+      </div>
     </div>
   );
 }

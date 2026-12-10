@@ -43,7 +43,10 @@ export type CallModel = {
   watchScreen: (personId: string, on: boolean) => void;
   leave: () => void;
   subscribeChat: (cb: (m: ChatMessage) => void) => () => void;
+  /** Ses panosu (sunucusuz görüşmede). */
+  soundboard?: { list: () => Promise<SoundList>; play: (sound: string) => Promise<string | null> };
 };
+export type SoundList = { builtin: { id: string; name: string; emoji: string }[]; custom: { id: string; name: string; emoji: string | null; url: string }[] };
 
 /** Kısa bildirimler ("Ayşe katıldı"). Adaptörler de kullanabilsin diye dışarıda. */
 export function useToast() {
@@ -266,6 +269,7 @@ export function CallUI({ room, role, model, toast, flash }: {
               )}
             </>
           )}
+          {canSpeak && model.soundboard && <SoundboardButton sb={model.soundboard} flash={flash} />}
           <CircleBtn
             label={canSpeak ? (hand ? "Elini indir" : "El kaldır") : (hand ? "Sözü geri çek" : "Söz iste")}
             active={hand}
@@ -502,6 +506,45 @@ export function StreamPlaceholder({ name, onWatch }: { name: string; onWatch: ()
       <MonitorUp size={28} className="text-muted" />
       <p className="px-3 text-center text-sm"><b>{name}</b> ekranını paylaşıyor</p>
       <button onClick={onWatch} className="rounded-full brand-gradient px-4 py-2 text-sm font-semibold text-white">Yayını izle</button>
+    </div>
+  );
+}
+
+/** Ses panosu: hazır ve Evren sesleri; tıklanan ses görüşmedeki herkese çalar. */
+function SoundboardButton({ sb, flash }: { sb: NonNullable<CallModel["soundboard"]>; flash: (t: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<SoundList | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    let off = false;
+    sb.list().then((l) => { if (!off) setList(l); }).catch(() => {});
+    const down = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", down);
+    return () => { off = true; document.removeEventListener("mousedown", down); };
+  }, [open, sb]);
+  const play = async (id: string) => { const err = await sb.play(id); if (err) flash(err); };
+  const cell = "flex flex-col items-center gap-1 rounded-xl bg-surface-2/70 px-2 py-2 text-xs hover:bg-primary/20";
+  return (
+    <div ref={box} className="relative">
+      <CircleBtn label="Ses panosu" active={open} onClick={() => setOpen(!open)}><span className="text-lg leading-none">🎵</span></CircleBtn>
+      {open && (
+        <div role="dialog" aria-label="Ses panosu" className="absolute bottom-14 left-1/2 z-40 w-80 -translate-x-1/2 rounded-2xl border border-border bg-[#11142a] p-3 shadow-2xl">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Hazır sesler</p>
+          {!list ? <p className="p-3 text-center text-sm text-muted">Yükleniyor…</p> : <>
+            <div className="grid grid-cols-4 gap-1.5">
+              {list.builtin.map((s) => <button key={s.id} onClick={() => play(s.id)} className={cell} aria-label={`Ses: ${s.name}`}><span className="text-xl">{s.emoji}</span><span className="w-full truncate text-center">{s.name}</span></button>)}
+            </div>
+            {list.custom.length > 0 && <>
+              <p className="mb-2 mt-3 text-[11px] font-semibold uppercase tracking-wider text-muted">Evren sesleri</p>
+              <div className="grid grid-cols-4 gap-1.5">
+                {list.custom.map((s) => <button key={s.id} onClick={() => play(s.id)} className={cell} aria-label={`Ses: ${s.name}`}><span className="text-xl">{s.emoji ?? "🔊"}</span><span className="w-full truncate text-center">{s.name}</span></button>)}
+              </div>
+            </>}
+          </>}
+          <p className="mt-2 text-[10px] text-muted">Görüşmedeki herkes duyar. Sağırlaştırdıysan sen duymazsın.</p>
+        </div>
+      )}
     </div>
   );
 }

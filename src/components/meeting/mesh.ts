@@ -1,5 +1,6 @@
 "use client";
 
+import type { SoundRef } from "@/lib/sounds";
 import type { ChatMessage } from "@/lib/chat-types";
 import { audioConstraints, getPrefs, videoConstraints } from "@/lib/prefs";
 import type { Role } from "./call-ui";
@@ -31,7 +32,7 @@ export type MeshSnapshot = {
   localCam: MediaStream | null; localScreen: MediaStream | null; localSpeaking: boolean;
   peers: RemotePeer[];
 };
-export type MeshEvent = { type: "kicked" } | { type: "lost" } | { type: "muted" } | { type: "chat"; message: ChatMessage } | { type: "error"; text: string };
+export type MeshEvent = { type: "kicked" } | { type: "lost" } | { type: "muted" } | { type: "chat"; message: ChatMessage } | { type: "error"; text: string } | { type: "sound"; sound: SoundRef };
 
 type Link = {
   pc: RTCPeerConnection;
@@ -287,6 +288,7 @@ export class Mesh {
 
     for (const s of d.signals) {
       if (s.kind === "chat") { this.emit({ type: "chat", message: s.data as ChatMessage }); continue; }
+      if (s.kind === "sound") { this.emit({ type: "sound", sound: s.data as SoundRef }); continue; }
       if (s.kind === "mute") {
         if (this.snap.mic) { await this.enableMic(false).catch(() => {}); this.emit({ type: "muted" }); }
         continue;

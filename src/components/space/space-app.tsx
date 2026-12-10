@@ -1,6 +1,7 @@
 "use client";
 
 import { isTextKind, type Kind } from "@/lib/channel-kinds";
+import { ACTIVITY_TYPES, activityText, type Activity } from "@/lib/activity";
 import { ChannelSettingsDialog, InviteCreator } from "./moderation";
 import { ForumChannel } from "./forum";
 import { EventsButton, type SpaceEvent } from "./events";
@@ -30,7 +31,7 @@ export type CategoryItem = { id: string; name: string; position: number };
 export type MemberItem = {
   id: string; name: string; image: string | null; tag: string | null; deco?: string | null; nameStyle?: string | null; role: string; roleIds: string[];
   online: boolean; presence: Presence; customStatus: string | null;
-  nick?: string | null; timeoutUntil?: number | null;
+  nick?: string | null; timeoutUntil?: number | null; activity?: Activity | null;
 };
 export type RoleItem = { id: string; name: string; color: string | null; position: number; permissions: number; hoist: boolean };
 export type Occupant = { id: string; name: string; seed: string; mic: boolean; cam: boolean; screen: boolean };
@@ -443,7 +444,7 @@ function MemberList({ members, roles, ownerId, onClose, autoHide }: {
                         <Name id={m.id} name={m.name} />
                         {m.id === ownerId && <span title="Evren sahibi" className="text-xs text-warning">★</span>}
                       </span>
-                      {m.customStatus && m.online && <span className="block truncate text-xs text-muted">{m.customStatus}</span>}
+                      {m.online && (m.activity || m.customStatus) && <span className="block truncate text-xs text-muted" data-activity={m.activity ? activityText(m.activity)! : undefined}>{m.activity ? <><b className="font-semibold">{ACTIVITY_TYPES.find((t) => t.id === m.activity!.type)?.label}</b> {m.activity.name}</> : m.customStatus}</span>}
                     </span>
                   </button>
                 </li>

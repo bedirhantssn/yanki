@@ -126,6 +126,9 @@ export async function messageAccess(id: string, me: string) {
   }
   const [d] = await db.select().from(dm).where(eq(dm.roomId, msg.roomId)).limit(1);
   if (d && (d.userA === me || d.userB === me)) return { msg, mine, canDelete: mine, canPin: true, timedOut: false, spaceId: null };
+  const [grp] = await db.select({ id: schema.groupDm.id }).from(schema.groupDm).innerJoin(schema.groupDmMember, eq(schema.groupDmMember.groupId, schema.groupDm.id))
+    .where(and(eq(schema.groupDm.roomId, msg.roomId), eq(schema.groupDmMember.userId, me))).limit(1);
+  if (grp) return { msg, mine, canDelete: mine, canPin: true, timedOut: false, spaceId: null };
   return null;
 }
 

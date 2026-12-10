@@ -3,15 +3,16 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, ilike, inArray, isNull, lt, or, gt } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { createRoom } from "./rooms";
+import type { Activity } from "./activity";
 import { mediaMode } from "./p2p";
 import { unreadRooms } from "./messages";
 
 const { friendship, user, dm, room, roomPeer, spaceMember } = schema;
 
-export type FriendRow = { id: string; name: string; username: string | null; image: string | null; tag: string | null; deco?: string | null; nameStyle?: string | null; status: string; customStatus: string | null };
+export type FriendRow = { id: string; name: string; username: string | null; image: string | null; tag: string | null; deco?: string | null; nameStyle?: string | null; activity?: Activity | null; status: string; customStatus: string | null };
 
 const userCols = {
-  id: user.id, name: user.name, username: user.displayUsername, image: user.image, tag: user.tag, deco: user.avatarDecoration, nameStyle: user.nameStyle,
+  id: user.id, name: user.name, username: user.displayUsername, image: user.image, tag: user.tag, deco: user.avatarDecoration, nameStyle: user.nameStyle, activity: user.activity,
   status: user.status, customStatus: user.customStatus, lastSeen: user.updatedAt,
 };
 
@@ -27,7 +28,7 @@ export async function listFriends(me: string) {
     const other = r.requesterId === me ? r.addresseeId : r.requesterId;
     const u = byId.get(other);
     if (!u) continue;
-    const base: FriendRow = { id: u.id, name: u.name, username: u.username, image: u.image, tag: u.tag, deco: u.deco, nameStyle: u.nameStyle, status: u.status === "invisible" ? "offline" : u.status, customStatus: u.customStatus };
+    const base: FriendRow = { id: u.id, name: u.name, username: u.username, image: u.image, tag: u.tag, deco: u.deco, nameStyle: u.nameStyle, activity: u.status === "invisible" ? null : u.activity, status: u.status === "invisible" ? "offline" : u.status, customStatus: u.customStatus };
     if (r.status === "accepted") out.friends.push({ ...base, online: online.has(u.id) && u.status !== "invisible", status: online.has(u.id) && u.status !== "invisible" ? base.status : "offline" });
     else if (r.addresseeId === me) out.incoming.push(base);
     else out.outgoing.push(base);

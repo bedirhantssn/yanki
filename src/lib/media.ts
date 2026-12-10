@@ -43,3 +43,14 @@ export async function saveMedia(key: string, buf: Buffer, mime: string) {
 export async function deleteMedia(key: string) {
   await db.delete(schema.media).where(eq(schema.media.key, key));
 }
+
+/** Ses panosu dosyası: MP3, OGG ya da WAV (imzasından), en fazla maxBytes. */
+export async function readAudio(req: Request, maxBytes: number): Promise<{ buf: Buffer; mime: string } | { error: NextResponse }> {
+  const buf = Buffer.from(await req.arrayBuffer());
+  if (!buf.length || buf.length > maxBytes) return { error: NextResponse.json({ error: `Ses en fazla ${Math.round(maxBytes / 1024)} KB olabilir` }, { status: 413 }) };
+  const a = buf.toString("ascii", 0, 4);
+  const mime = a === "ID3" + a[3] || a.startsWith("ID3") || (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0) ? "audio/mpeg"
+    : a === "OggS" ? "audio/ogg" : a === "RIFF" && buf.toString("ascii", 8, 12) === "WAVE" ? "audio/wav" : null;
+  if (!mime) return { error: NextResponse.json({ error: "Yalnızca MP3, OGG ya da WAV" }, { status: 415 }) };
+  return { buf, mime };
+}

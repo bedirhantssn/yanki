@@ -12,7 +12,7 @@ import { AuditTab, BansTab, InvitesTab } from "./moderation";
 import { has, PERM, PERM_INFO } from "@/lib/permissions";
 import type { RoleItem, SpaceState, SpaceSummary } from "./space-app";
 
-type Tab = "general" | "roles" | "members" | "emoji" | "stickers" | "invites" | "bans" | "audit";
+type Tab = "general" | "roles" | "members" | "emoji" | "stickers" | "invites" | "bans" | "audit" | "sounds";
 const COLORS = ["#4c8dff", "#9b5cff", "#e45cff", "#22b8d6", "#2bc48a", "#ffb547", "#ff7a59", "#ff5a7a", "#9aa1c7"];
 
 /** Evren ayarları: Genel (ad), Roller (oluştur/düzenle/yetkiler), Üyeler (rol ver, at). Yetkiye göre bölümler. */
@@ -26,6 +26,7 @@ export function SpaceSettings({ space, state, meId, onClose, onChanged }: {
     { id: "members", label: "Üyeler", show: can(PERM.MANAGE_ROLES) || can(PERM.KICK_MEMBERS) },
     { id: "emoji", label: "Emoji", show: can(PERM.MANAGE_SPACE) },
     { id: "stickers", label: "Çıkartmalar", show: can(PERM.MANAGE_SPACE) },
+    { id: "sounds", label: "Ses panosu", show: can(PERM.MANAGE_SPACE) },
     { id: "invites", label: "Davetler", show: can(PERM.MANAGE_SPACE) },
     { id: "bans", label: "Yasaklar", show: can(PERM.BAN_MEMBERS) },
     { id: "audit", label: "Denetim kaydı", show: can(PERM.VIEW_AUDIT_LOG) },
@@ -58,6 +59,7 @@ export function SpaceSettings({ space, state, meId, onClose, onChanged }: {
             {tab === "emoji" && <Assets kind="emoji" space={space} items={state.emojis.map((e) => ({ id: e.id, name: e.name, url: `/api/media/emoji-${e.id}` }))} onChanged={onChanged} />}
             {tab === "stickers" && <Assets kind="sticker" space={space} items={state.stickers} onChanged={onChanged} />}
             {tab === "invites" && <InvitesTab spaceId={space.id} />}
+            {tab === "sounds" && <SoundsTab spaceId={space.id} />}
             {tab === "bans" && <BansTab spaceId={space.id} />}
             {tab === "audit" && <AuditTab spaceId={space.id} />}
           </section>
@@ -364,6 +366,50 @@ function Assets({ kind, space, items, onChanged }: { kind: "emoji" | "sticker"; 
             <span className="min-w-0 flex-1 truncate font-mono text-sm">{kind === "emoji" ? `:${it.name}:` : it.name}</span>
             <button type="button" aria-label={`${it.name} sil`} onClick={async () => { if (!confirm(`"${it.name}" silinsin mi?`)) return; await fetch(`/api/spaces/${space.id}/${path}/${it.id}`, { method: "DELETE" }); await onChanged(); }}
               className="rounded-lg p-1.5 text-muted opacity-0 hover:bg-danger/15 hover:text-danger group-hover:opacity-100 focus:opacity-100"><Trash2 size={15} /></button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Ses panosu: Evren'e özel kısa sesler (MP3/OGG/WAV, ≤ 512 KB). */
+function SoundsTab({ spaceId }: { spaceId: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [items, setItems] = useState<{ id: string; name: string; emoji: string | null; url: string }[] | null>(null);
+  const [name, setName] = useState("");
+  const [emoji, setEmoji] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => fetch(`/api/spaces/${spaceId}/sounds`).then((r) => r.json()).then((d) => setItems(d.items ?? [])).catch(() => setItems([]));
+  useEffect(() => { void load(); }, [spaceId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const upload = async (f: File) => {
+    setBusy(true); setError(null);
+    const r = await fetch(`/api/spaces/${spaceId}/sounds`, { method: "POST", headers: { "x-name": encodeURIComponent(name || f.name.replace(/\.[^.]+$/, "").slice(0, 32)), "x-emoji": encodeURIComponent(emoji) }, body: f });
+    const d = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) { setError(d.error ?? "Yüklenemedi"); return; }
+    setName(""); setEmoji(""); void load();
+  };
+  return (
+    <div className="space-y-5">
+      <div><h3 className="text-xl font-bold">Ses panosu</h3><p className="mt-1 text-sm text-muted">Ses kanallarında herkesin duyacağı kısa sesler. Hazır seslere ek olarak buradan en fazla 24 ses ekleyebilirsin (MP3, OGG ya da WAV; en fazla 512 KB).</p></div>
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={emoji} onChange={(e) => setEmoji(e.target.value.slice(0, 8))} placeholder="🔊" aria-label="Ses emojisi" className="w-14 rounded-xl border border-border bg-black/20 px-3 py-2 text-center outline-none focus:border-primary" />
+        <input value={name} onChange={(e) => setName(e.target.value.slice(0, 32))} placeholder="ses adı" aria-label="Ses adı" className="w-48 rounded-xl border border-border bg-black/20 px-3 py-2 text-sm outline-none focus:border-primary" />
+        <button type="button" disabled={busy} onClick={() => input.current?.click()} className="flex items-center gap-2 rounded-full brand-gradient px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+          {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Ses yükle
+        </button>
+        <input ref={input} type="file" accept="audio/mpeg,audio/ogg,audio/wav,.mp3,.ogg,.wav" className="hidden" aria-label="Ses dosyası" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
+      </div>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {(items ?? []).map((s) => (
+          <div key={s.id} className="group flex items-center gap-2 rounded-xl border border-border bg-surface-2/50 p-2" data-sound={s.name}>
+            <button type="button" aria-label={`${s.name} dinle`} onClick={() => { const a = new Audio(s.url); void a.play().catch(() => {}); }} className="text-xl">{s.emoji ?? "🔊"}</button>
+            <span className="min-w-0 flex-1 truncate text-sm">{s.name}</span>
+            <button type="button" aria-label={`${s.name} sil`} onClick={async () => { if (!confirm(`"${s.name}" silinsin mi?`)) return; await fetch(`/api/spaces/${spaceId}/sounds/${s.id}`, { method: "DELETE" }); void load(); }}
+              className="rounded-lg p-1.5 text-muted opacity-0 hover:text-danger group-hover:opacity-100"><Trash2 size={14} /></button>
           </div>
         ))}
       </div>

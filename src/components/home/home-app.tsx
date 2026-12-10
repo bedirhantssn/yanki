@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { AtSign, Check, Menu, MessageSquare, Phone, PhoneCall, UserMinus, UserPlus, Users, X } from "lucide-react";
+import { AtSign, Check, Plus, Menu, MessageSquare, Phone, PhoneCall, UserMinus, UserPlus, Users, X } from "lucide-react";
 import { Avatar, PeopleMeta, type PersonMeta } from "../avatar";
 import { Name } from "../name";
 import { AvatarWithStatus, ProfileModal, presenceLabel, type Presence } from "../profile-card";
@@ -15,24 +15,28 @@ import { CreateSpaceDialog, JoinSpaceDialog } from "../space/dialogs";
 import { TextChannel } from "../space/text-channel";
 import { UserMenuProvider, useUserMenu } from "../user-context-menu";
 import { openSwitcher } from "../app/quick-switcher";
+import { activityText, type Activity } from "@/lib/activity";
+import { CreateGroupDialog, GroupLink, GroupView, type GroupItem } from "./groups";
 
-type Friend = { id: string; name: string; username: string | null; image: string | null; tag: string | null; deco?: string | null; nameStyle?: string | null; status: string; customStatus: string | null; online?: boolean };
+type Friend = { id: string; name: string; username: string | null; image: string | null; tag: string | null; deco?: string | null; nameStyle?: string | null; activity?: Activity | null; status: string; customStatus: string | null; online?: boolean };
 type HomeState = {
   friends: Friend[]; incoming: Friend[]; outgoing: Friend[];
   dms: { id: string; unread?: boolean; user: { id: string; name: string; image: string | null; tag: string | null; deco?: string | null; nameStyle?: string | null } }[];
   unreadSpaces?: string[];
   active: { userId: string; place: string }[];
   calls: { dmId: string; userId: string; name: string }[];
+  groups: (GroupItem & { last: number })[];
+  groupCalls: { groupId: string; userId: string; name: string; group: string | null }[];
 };
-const EMPTY: HomeState = { friends: [], incoming: [], outgoing: [], dms: [], active: [], calls: [] };
+const EMPTY: HomeState = { friends: [], incoming: [], outgoing: [], dms: [], active: [], calls: [], groups: [], groupCalls: [] };
 
 /** Ana ekran: arkadaşlar, DM'ler ve "Şimdi Aktif". Ses bağlantısı uygulama katmanında yaşar. */
 export function HomeApp({ spaces, me }: { spaces: SpaceSummary[]; me: Me }) {
   const router = useRouter();
-  const { dmId } = useParams<{ dmId?: string }>();
+  const { dmId, groupId } = useParams<{ dmId?: string; groupId?: string }>();
   const [state, setState] = useState<HomeState>(EMPTY);
   const [navOpen, setNavOpen] = useState(false);
-  const [dialog, setDialog] = useState<null | "space" | "join">(null);
+  const [dialog, setDialog] = useState<null | "space" | "join" | "group">(null);
 
   const refresh = useCallback(async () => {
     const r = await fetch("/api/home").catch(() => null);
@@ -71,18 +75,22 @@ export function HomeApp({ spaces, me }: { spaces: SpaceSummary[]; me: Me }) {
               <button onClick={openSwitcher} className="w-full rounded-lg bg-black/30 px-3 py-1.5 text-left text-sm text-muted hover:text-text">Sohbet bul ya da başlat</button>
             </div>
             <nav className="flex-1 overflow-y-auto px-2 py-3" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setNavOpen(false); }}>
-              <Link href="/me" className={`flex items-center gap-3 rounded-lg px-3 py-2 ${!dmId ? "bg-surface-3" : "text-muted hover:bg-surface-2 hover:text-text"}`}>
+              <Link href="/me" className={`flex items-center gap-3 rounded-lg px-3 py-2 ${!dmId && !groupId ? "bg-surface-3" : "text-muted hover:bg-surface-2 hover:text-text"}`}>
                 <Users size={20} /> <span className="flex-1 font-medium">Arkadaşlar</span>
                 {state.incoming.length > 0 && <span className="rounded-full bg-danger px-1.5 text-xs font-bold text-white" aria-label="Bekleyen istek">{state.incoming.length}</span>}
               </Link>
-              <div className="px-3 pb-1 pt-5 text-[11px] font-semibold uppercase tracking-wider text-muted">Direkt mesajlar</div>
+              <div className="flex items-center justify-between px-3 pb-1 pt-5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Direkt mesajlar
+                <button onClick={() => setDialog("group")} aria-label="Grup DM oluştur" title="Grup DM oluştur" className="rounded p-0.5 hover:text-text"><Plus size={14} /></button>
+              </div>
               <ul className="space-y-0.5">
+                {state.groups.map((g) => <GroupLink key={g.id} g={g} active={groupId === g.id} ringing={state.groupCalls.some((c) => c.groupId === g.id)} meId={me.id} />)}
                 {state.dms.map((d) => {
                   const f = state.friends.find((x) => x.id === d.user.id);
                   const ringing = state.calls.some((c) => c.dmId === d.id);
                   return <DmLink key={d.id} d={d} active={dmId === d.id} presence={(f?.online ? f.status : "offline") as Presence} ringing={ringing} />;
                 })}
-                {!state.dms.length && <li className="px-3 py-2 text-xs text-muted">Bir arkadaşına mesaj gönderince burada görünür.</li>}
+                {!state.dms.length && !state.groups.length && <li className="px-3 py-2 text-xs text-muted">Bir arkadaşına mesaj gönderince burada görünür.</li>}
               </ul>
             </nav>
             <VoicePanel />
@@ -97,13 +105,22 @@ export function HomeApp({ spaces, me }: { spaces: SpaceSummary[]; me: Me }) {
               <Link href={`/me/${c.dmId}`} className="ml-auto rounded-full bg-success px-3 py-1 text-xs font-semibold text-black">Aç</Link>
             </div>
           ))}
-          {dmId
+          {state.groupCalls.filter((c) => c.groupId !== groupId).map((c) => (
+            <div key={c.groupId} role="alert" className="flex items-center gap-3 border-b border-success/30 bg-success/10 px-4 py-2 text-sm">
+              <PhoneCall size={16} className="animate-pulse text-success" /> <b>{c.name}</b> grup aramasında{c.group ? <> ({c.group})</> : null}
+              <Link href={`/me/g/${c.groupId}`} className="ml-auto rounded-full bg-success px-3 py-1 text-xs font-semibold text-black">Aç</Link>
+            </div>
+          ))}
+          {groupId
+            ? <GroupView key={groupId} groupId={groupId} me={me} friends={state.friends} ringing={state.groupCalls.some((c) => c.groupId === groupId)} onMenu={() => setNavOpen(true)} onChanged={refresh} />
+            : dmId
             ? <DmView key={dmId} dmId={dmId} me={me} onMenu={() => setNavOpen(true)} ringing={state.calls.some((c) => c.dmId === dmId)} onChanged={refresh} />
             : <FriendsView state={state} onMenu={() => setNavOpen(true)} onChanged={refresh} openDm={openDm} />}
         </main>
       </div>
       {dialog === "space" && <CreateSpaceDialog onClose={() => setDialog(null)} />}
       {dialog === "join" && <JoinSpaceDialog onClose={() => setDialog(null)} />}
+      {dialog === "group" && <CreateGroupDialog friends={state.friends} onClose={() => setDialog(null)} />}
     </UserMenuProvider>
     </PeopleMeta.Provider>
   );
@@ -161,7 +178,7 @@ function FriendsView({ state, onMenu, onChanged, openDm }: { state: HomeState; o
           ) : (
             <Section title={`${tab === "online" ? "Çevrimiçi" : "Tüm arkadaşlar"} — ${list.length}`}>
               {list.map((f) => (
-                <Row key={f.id} f={f} sub={f.online ? (f.customStatus || presenceLabel[f.status as Presence] || "Çevrimiçi") : "Çevrimdışı"} presence={(f.online ? f.status : "offline") as Presence} onClick={() => setProfile(f.id)}>
+                <Row key={f.id} f={f} sub={f.online ? (activityText(f.activity) || f.customStatus || presenceLabel[f.status as Presence] || "Çevrimiçi") : "Çevrimdışı"} presence={(f.online ? f.status : "offline") as Presence} onClick={() => setProfile(f.id)}>
                   <IconBtn label={`${f.name} ile mesajlaş`} onClick={() => openDm(f.id)}><MessageSquare size={18} /></IconBtn>
                   <IconBtn label={`${f.name} arkadaşlıktan çıkar`} onClick={() => remove(f, `${f.name} arkadaşlarından çıkarılsın mı?`)} className="hover:text-danger"><UserMinus size={18} /></IconBtn>
                 </Row>
