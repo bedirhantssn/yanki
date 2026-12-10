@@ -15,6 +15,7 @@ import { UserPanel, VoicePanel } from "./user-panel";
 import { AvatarWithStatus, ProfileModal, type Presence } from "../profile-card";
 import { CreateSpaceDialog, JoinSpaceDialog, Modal } from "./dialogs";
 import { SpaceSettings } from "./space-settings";
+import { UserMenuProvider, useUserMenu } from "../user-context-menu";
 import { Rail, type SpaceSummary } from "../app/rail";
 import { useVoiceHost } from "../app/voice-host";
 import { has, PERM } from "@/lib/permissions";
@@ -100,10 +101,11 @@ export function SpaceApp({ space, spaces, initial, me }: {
 
   return (
     <PeopleMeta.Provider value={meta}>
+    <UserMenuProvider meId={me.id} space={{ id: space.id, ownerId: space.ownerId, canKick: can(PERM.KICK_MEMBERS), onKicked: refresh }}>
     <div className="flex h-dvh overflow-hidden">
       {/* Telefon: soldan açılan menü */}
       {navOpen && <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm md:hidden" onClick={() => setNavOpen(false)} />}
-      <div className={`fixed inset-y-0 left-0 z-50 flex transition-transform md:static md:translate-x-0 ${navOpen ? "translate-x-0" : "-translate-x-full"}`}>
+      <div className={`fixed inset-y-0 left-0 z-50 flex max-md:transition-transform md:static md:translate-x-0 ${navOpen ? "translate-x-0" : "-translate-x-full"}`}>
         <Rail spaces={spaces} activeId={space.id} unread={state.unreadSpaces} onCreate={() => setDialog("space")} onJoin={() => setDialog("join")} />
         <aside className="glass-card flex w-64 flex-col rounded-none border-y-0 border-l-0">
           <SpaceHeader
@@ -182,6 +184,7 @@ export function SpaceApp({ space, spaces, initial, me }: {
         <SpaceSettings space={space} state={state} meId={me.id} onClose={() => setDialog(null)} onChanged={refresh} />
       )}
     </div>
+    </UserMenuProvider>
     </PeopleMeta.Provider>
   );
 }
@@ -230,6 +233,7 @@ function ChannelGroup({ title, channels, spaceId, activeId, connectedId, canMana
   title: string; channels: ChannelItem[]; spaceId: string; activeId?: string; connectedId?: string; canManage: boolean;
   voice: Record<string, Occupant[]>; onAdd: () => void; onDeleted: () => void; onJoinVoice?: (c: ChannelItem) => void;
 }) {
+  const openMenu = useUserMenu();
   return (
     <div>
       <div className="group flex items-center justify-between px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
@@ -268,7 +272,8 @@ function ChannelGroup({ title, channels, spaceId, activeId, connectedId, canMana
               {people.length > 0 && (
                 <ul className="mb-1 ml-7 mt-0.5 space-y-0.5" aria-label={`${c.name} kanalındakiler`}>
                   {people.map((p) => (
-                    <li key={p.id} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted" data-occupant={p.name}>
+                    <li key={p.id} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted hover:bg-surface-2" data-occupant={p.name}
+                      onContextMenu={(e) => openMenu(e, p.seed, p.name)}>
                       <Avatar name={p.name} seed={p.seed} size={22} />
                       <span className="min-w-0 flex-1 truncate">{p.name}</span>
                       {p.screen && <span className="rounded bg-danger px-1 text-[9px] font-bold tracking-wider text-white" aria-label="Yayında">CANLI</span>}
@@ -325,6 +330,7 @@ function MemberList({ members, roles, ownerId, onClose, autoHide }: {
   members: MemberItem[]; roles: RoleItem[]; ownerId: string; onClose: () => void; autoHide: boolean;
 }) {
   const [profile, setProfile] = useState<string | null>(null);
+  const openMenu = useUserMenu();
   // Çevrimiçi üyeler en yüksek "ayrı göster" rolüne göre gruplanır; kalanlar "Çevrimiçi", sonra "Çevrimdışı"
   const groups = useMemo(() => {
     const byRole = new Map<string, MemberItem[]>();
@@ -361,7 +367,7 @@ function MemberList({ members, roles, ownerId, onClose, autoHide }: {
             <ul>
               {g.list.map((m) => (
                 <li key={m.id}>
-                  <button onClick={() => setProfile(m.id)} className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2 ${m.online ? "" : "opacity-45"}`} data-member={m.name}>
+                  <button onClick={() => setProfile(m.id)} onContextMenu={(e) => openMenu(e, m.id, m.name)} className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2 ${m.online ? "" : "opacity-45"}`} data-member={m.name}>
                     <AvatarWithStatus name={m.name} seed={m.id} size={32} presence={m.presence} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1 text-sm">

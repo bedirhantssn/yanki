@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import type { Metadata } from "next";
-import { Splash } from "@/components/splash";
+import { AppSkeleton } from "@/components/splash";
 import { HomeApp } from "@/components/home/home-app";
 import { getSession } from "@/lib/session";
 import { listMySpaces } from "@/lib/spaces";
@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Arkadaşlar — TopXCosmun" };
 /** Ana ekran (arkadaşlar ve DM'ler). Arayüz yerleşimde; alt sayfalar yalnızca adresi belirler. */
 export default function MeLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<Splash />}>
+    <Suspense fallback={<AppSkeleton />}>
       <Loader />
       {children}
     </Suspense>

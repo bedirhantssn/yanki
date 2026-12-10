@@ -12,7 +12,7 @@ export function Rail({ spaces, activeId, unread = [], onCreate, onJoin }: { spac
   return (
     <div className="flex w-[72px] flex-col items-center gap-2 overflow-y-auto bg-black/30 py-3" aria-label="Evrenler">
       <Link href="/me" title="Arkadaşlar ve mesajlar" aria-label="Arkadaşlar ve mesajlar" aria-current={activeId === null ? "page" : undefined} className="group relative flex items-center">
-        <span className={`absolute -left-3 w-1 rounded-r-full bg-text transition-all ${activeId === null ? "h-9" : "h-0 group-hover:h-4"}`} />
+        <span className={`absolute -left-3 w-1 rounded-r-full bg-text ${activeId === null ? "h-9" : "h-0 group-hover:h-4"}`} />
         <span className="transition hover:scale-105"><LogoMark size={46} /></span>
       </Link>
       <div className="my-1 h-px w-8 bg-border" />
@@ -20,9 +20,9 @@ export function Rail({ spaces, activeId, unread = [], onCreate, onJoin }: { spac
         const active = s.id === activeId;
         return (
           <Link key={s.id} href={`/e/${s.id}`} title={s.name} aria-label={s.name} aria-current={active ? "page" : undefined} className="group relative flex items-center">
-            <span className={`absolute -left-3 w-1 rounded-r-full bg-text transition-all ${active ? "h-9" : unread.includes(s.id) ? "h-2" : "h-0 group-hover:h-4"}`} data-unread={unread.includes(s.id) && !active ? "true" : undefined} />
+            <span className={`absolute -left-3 w-1 rounded-r-full bg-text ${active ? "h-9" : unread.includes(s.id) ? "h-2" : "h-0 group-hover:h-4"}`} data-unread={unread.includes(s.id) && !active ? "true" : undefined} />
             <SpaceIcon id={s.id} name={s.name} icon={s.iconImage} size={48}
-              className={`overflow-hidden transition-all ${active ? "rounded-2xl" : "rounded-[24px] group-hover:rounded-2xl"}`} />
+              className={`overflow-hidden ${active ? "rounded-2xl" : "rounded-[24px] group-hover:rounded-2xl"}`} />
           </Link>
         );
       })}

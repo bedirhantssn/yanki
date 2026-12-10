@@ -6,6 +6,7 @@ import { Avatar } from "../avatar";
 import { timeOf } from "../meeting/ui";
 import type { Me } from "../profile-dialog";
 import { Name } from "../name";
+import { useUserMenu } from "../user-context-menu";
 
 const POLL_MS = 2500;
 const GROUP_MS = 5 * 60_000; // aynı kişinin 5 dk içindeki mesajları tek blokta
@@ -35,6 +36,7 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true); // en alttaysak yeni mesajda aşağı kay
   const since = useRef(0);    // gördüğüm en son değişiklik
+  const openMenu = useUserMenu();
 
   // Gelen mesajları birleştir: aynı kimlik güncellenir, silinen kalkar
   const merge = useCallback((incoming: Msg[]) => {
@@ -129,7 +131,8 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
               const head = !prev || prev.identity !== m.identity || m.ts - prev.ts > GROUP_MS;
               const mine = m.identity === me.id;
               return (
-                <div key={m.id} className={`group relative flex gap-3 rounded-lg px-2 py-0.5 hover:bg-surface/50 ${head ? "mt-4" : ""}`} data-message={m.text}>
+                <div key={m.id} className={`group relative flex gap-3 rounded-lg px-2 py-0.5 hover:bg-surface/50 ${head ? "mt-4" : ""}`} data-message={m.text}
+                  onContextMenu={(e) => { if (!editing) openMenu(e, m.identity, m.name); }}>
                   {head
                     ? <Avatar name={m.name} seed={m.identity} size={40} className="mt-0.5" />
                     : <span className="w-10 shrink-0 pt-1 text-right text-[10px] text-muted opacity-0 group-hover:opacity-100">{new Date(m.ts).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}</span>}

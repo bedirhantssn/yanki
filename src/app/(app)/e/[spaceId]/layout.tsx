@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { Logo } from "@/components/logo";
 import { connection } from "next/server";
 import type { Metadata } from "next";
-import { Splash } from "@/components/splash";
+import { AppSkeleton } from "@/components/splash";
 import { SpaceApp } from "@/components/space/space-app";
 import { getSession } from "@/lib/session";
 import { getMembership, getSpace, listMySpaces, spaceState } from "@/lib/spaces";
@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Evren — TopXCosmun" };
  */
 export default function SpaceLayout({ params, children }: LayoutProps<"/e/[spaceId]">) {
   return (
-    <Suspense fallback={<Splash />}>
+    <Suspense fallback={<AppSkeleton />}>
       <Loader params={params} />
       {children}
     </Suspense>

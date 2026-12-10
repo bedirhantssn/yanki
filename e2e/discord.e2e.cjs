@@ -59,6 +59,13 @@ async function register(b, opts, name) {
 
   // ── Profil kartı: arkadaş değil → "Arkadaş ekle"
   await c.goto(`${BASE}/e/${sp}`); await c.waitForSelector("text=kanalına hoş geldin");
+  // Sağ tık menüsü
+  await c.click("[data-member='Emre Metin']", { button: "right" });
+  ok(await wait(c, "[role=menu][aria-label='Emre Metin menüsü'] button:has-text('Arkadaş ekle')"), "Üyeye sağ tıklayınca menüde 'Arkadaş ekle' var");
+  ok(await c.isVisible("[role=menu] button:has-text('Mesaj gönder')") && await c.isVisible("[role=menu] button:has-text('Profil')"), "Sağ tık menüsünde 'Profil' ve 'Mesaj gönder' var");
+  ok(!(await c.isVisible("[role=menu] >> text=Evren'den at")), "Yetkisiz üyede 'Evren'den at' yok");
+  await c.screenshot({ path: D + "sag-tik.png" });
+  await c.keyboard.press("Escape");
   await c.click("[data-member='Emre Metin']");
   ok(await wait(c, "[data-profile='Emre Metin'] [data-banner=image]"), "Başkasının profil kartında afiş görünüyor");
   ok(await wait(c, "[data-profile='Emre Metin'] button:has-text('Arkadaş ekle')"), "Arkadaş olmayan kişinin kartında 'Arkadaş ekle' var");

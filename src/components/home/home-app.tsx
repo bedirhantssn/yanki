@@ -13,6 +13,7 @@ import { useVoiceHost } from "../app/voice-host";
 import { UserPanel, VoicePanel } from "../space/user-panel";
 import { CreateSpaceDialog, JoinSpaceDialog } from "../space/dialogs";
 import { TextChannel } from "../space/text-channel";
+import { UserMenuProvider, useUserMenu } from "../user-context-menu";
 
 type Friend = { id: string; name: string; username: string | null; image: string | null; tag: string | null; status: string; customStatus: string | null; online?: boolean };
 type HomeState = {
@@ -59,9 +60,10 @@ export function HomeApp({ spaces, me }: { spaces: SpaceSummary[]; me: Me }) {
 
   return (
     <PeopleMeta.Provider value={meta}>
+    <UserMenuProvider meId={me.id}>
       <div className="flex h-dvh overflow-hidden">
         {navOpen && <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm md:hidden" onClick={() => setNavOpen(false)} />}
-        <div className={`fixed inset-y-0 left-0 z-50 flex transition-transform md:static md:translate-x-0 ${navOpen ? "translate-x-0" : "-translate-x-full"}`}>
+        <div className={`fixed inset-y-0 left-0 z-50 flex max-md:transition-transform md:static md:translate-x-0 ${navOpen ? "translate-x-0" : "-translate-x-full"}`}>
           <Rail spaces={spaces} activeId={null} unread={state.unreadSpaces} onCreate={() => setDialog("space")} onJoin={() => setDialog("join")} />
           <aside className="glass-card flex w-64 flex-col rounded-none border-y-0 border-l-0">
             <nav className="flex-1 overflow-y-auto px-2 py-3" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setNavOpen(false); }}>
@@ -74,17 +76,7 @@ export function HomeApp({ spaces, me }: { spaces: SpaceSummary[]; me: Me }) {
                 {state.dms.map((d) => {
                   const f = state.friends.find((x) => x.id === d.user.id);
                   const ringing = state.calls.some((c) => c.dmId === d.id);
-                  return (
-                    <li key={d.id}>
-                      <Link href={`/me/${d.id}`} data-dm={d.user.name} data-unread={d.unread && dmId !== d.id ? "true" : undefined}
-                        className={`relative flex items-center gap-2.5 rounded-lg px-2 py-1.5 ${dmId === d.id ? "bg-surface-3" : d.unread ? "font-semibold text-text hover:bg-surface-2" : "text-muted hover:bg-surface-2 hover:text-text"}`}>
-                        {d.unread && dmId !== d.id && <span className="absolute -left-2 h-2 w-1 rounded-r-full bg-text" aria-label="Okunmamış mesaj var" />}
-                        <AvatarWithStatus name={d.user.name} seed={d.user.id} size={32} presence={(f?.online ? f.status : "offline") as Presence} />
-                        <Name id={d.user.id} name={d.user.name} className="flex-1 text-sm" />
-                        {ringing && <PhoneCall size={15} className="animate-pulse text-success" aria-label="Arıyor" />}
-                      </Link>
-                    </li>
-                  );
+                  return <DmLink key={d.id} d={d} active={dmId === d.id} presence={(f?.online ? f.status : "offline") as Presence} ringing={ringing} />;
                 })}
                 {!state.dms.length && <li className="px-3 py-2 text-xs text-muted">Bir arkadaşına mesaj gönderince burada görünür.</li>}
               </ul>
@@ -108,6 +100,7 @@ export function HomeApp({ spaces, me }: { spaces: SpaceSummary[]; me: Me }) {
       </div>
       {dialog === "space" && <CreateSpaceDialog onClose={() => setDialog(null)} />}
       {dialog === "join" && <JoinSpaceDialog onClose={() => setDialog(null)} />}
+    </UserMenuProvider>
     </PeopleMeta.Provider>
   );
 }
@@ -241,8 +234,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function Row({ f, sub, presence, onClick, children }: { f: Friend; sub: string; presence?: Presence; onClick: () => void; children: React.ReactNode }) {
+  const openMenu = useUserMenu();
   return (
-    <li className="group flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-surface-2" data-friend={f.name}>
+    <li className="group flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-surface-2" data-friend={f.name} onContextMenu={(e) => openMenu(e, f.id, f.name)}>
       <button onClick={onClick} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         {presence ? <AvatarWithStatus name={f.name} seed={f.id} src={f.image} size={36} presence={presence} /> : <Avatar name={f.name} seed={f.id} src={f.image} size={36} />}
         <span className="min-w-0">
@@ -304,5 +298,21 @@ function DmView({ dmId, me, onMenu, ringing, onChanged }: { dmId: string; me: Me
           icon={<Avatar name={o.name} seed={o.id} src={o.image} size={72} />} />
       </div>
     </div>
+  );
+}
+
+/** DM listesindeki satır (sağ tık menüsü için menü sağlayıcısının içinde). */
+function DmLink({ d, active, presence, ringing }: { d: HomeState["dms"][number]; active: boolean; presence: Presence; ringing: boolean }) {
+  const openMenu = useUserMenu();
+  return (
+    <li>
+      <Link href={`/me/${d.id}`} data-dm={d.user.name} onContextMenu={(e) => openMenu(e, d.user.id, d.user.name)} data-unread={d.unread && !active ? "true" : undefined}
+        className={`relative flex items-center gap-2.5 rounded-lg px-2 py-1.5 ${active ? "bg-surface-3" : d.unread ? "font-semibold text-text hover:bg-surface-2" : "text-muted hover:bg-surface-2 hover:text-text"}`}>
+        {d.unread && !active && <span className="absolute -left-2 h-2 w-1 rounded-r-full bg-text" aria-label="Okunmamış mesaj var" />}
+        <AvatarWithStatus name={d.user.name} seed={d.user.id} size={32} presence={presence} />
+        <Name id={d.user.id} name={d.user.name} className="flex-1 text-sm" />
+        {ringing && <PhoneCall size={15} className="animate-pulse text-success" aria-label="Arıyor" />}
+      </Link>
+    </li>
   );
 }
