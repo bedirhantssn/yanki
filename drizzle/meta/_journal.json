@@ -127,6 +127,13 @@
       "when": 1796933114048,
       "tag": "0017_ekler_emoji_cikartma",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796933794506,
+      "tag": "0018_konular_onizleme",
+      "breakpoints": true
     }
   ]
 }

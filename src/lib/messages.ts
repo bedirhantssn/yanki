@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { has, PERM } from "./permissions";
 import { permsOf } from "./roles";
@@ -21,6 +21,8 @@ export type Msg = {
   replyTo: { id: string; identity: string; name: string; text: string; deleted: boolean } | null;
   pinned: boolean;
   attachments: Attachment[];
+  threadId: string | null;
+  thread: { name: string; count: number; last: number | null } | null;
 };
 
 async function withReactions(rows: (typeof m.$inferSelect)[], me: string): Promise<Msg[]> {
@@ -37,6 +39,11 @@ async function withReactions(rows: (typeof m.$inferSelect)[], me: string): Promi
   const replyIds = [...new Set(rows.map((r) => r.replyToId).filter((x): x is string => !!x))];
   const replied = replyIds.length ? await db.select({ id: m.id, identity: m.authorIdentity, name: m.authorName, text: m.content, deleted: m.deleted }).from(m).where(inArray(m.id, replyIds)) : [];
   const rmap = new Map(replied.map((r) => [r.id, { ...r, text: r.deleted ? "" : r.text.slice(0, 200) }]));
+  // Konu açılmış mesajların özet sayısı
+  const starters = rows.filter((r) => r.threadName).map((r) => r.id);
+  const counts = starters.length ? await db.select({ id: m.threadId, n: sql<number>`count(*)::int`, last: sql<Date | null>`max(${m.createdAt})` })
+    .from(m).where(and(inArray(m.threadId, starters), eq(m.deleted, false))).groupBy(m.threadId) : [];
+  const cmap = new Map(counts.map((c) => [c.id, c]));
   return rows.map((r) => ({
     id: r.id, identity: r.authorIdentity, name: r.authorName, text: r.deleted ? "" : r.content, ts: r.createdAt.getTime(),
     editedAt: r.editedAt?.getTime() ?? null, deleted: r.deleted, updatedAt: r.updatedAt.getTime(),
@@ -44,6 +51,8 @@ async function withReactions(rows: (typeof m.$inferSelect)[], me: string): Promi
     replyTo: r.replyToId ? rmap.get(r.replyToId) ?? { id: r.replyToId, identity: "", name: "", text: "", deleted: true } : null,
     pinned: !!r.pinnedAt,
     attachments: r.deleted ? [] : r.attachments ?? [],
+    threadId: r.threadId,
+    thread: r.threadName ? { name: r.threadName, count: cmap.get(r.id)?.n ?? 0, last: cmap.get(r.id)?.last ? new Date(cmap.get(r.id)!.last!).getTime() : null } : null,
   }));
 }
 
@@ -51,26 +60,28 @@ async function withReactions(rows: (typeof m.$inferSelect)[], me: string): Promi
  * Mesajlar. since: bundan sonra DEĞİŞENLER (yeni, düzenlenen, tepki alan, silinen) — açık sohbetin canlı akışı.
  * before: daha eskiler. Hiçbiri yoksa son 50. Okuyanın "okundu" zamanı güncellenir.
  */
-export async function listMessages(roomId: string, me: string, opt: { since?: number | null; before?: number | null }) {
+export async function listMessages(roomId: string, me: string, opt: { since?: number | null; before?: number | null; thread?: string | null }) {
+  // Ana akış konu mesajlarını göstermez; konu paneli yalnızca o konunun mesajlarını alır
+  const scope = and(eq(m.roomId, roomId), opt.thread ? eq(m.threadId, opt.thread) : isNull(m.threadId));
   // İlk açılışta "YENİ" çizgisi için: okundu yapmadan önceki okunma zamanı
   let lastRead: number | null = null;
-  if (!opt.since && !opt.before) {
+  if (!opt.since && !opt.before && !opt.thread) {
     const [rs] = await db.select({ t: readState.lastReadAt }).from(readState).where(and(eq(readState.userId, me), eq(readState.roomId, roomId))).limit(1);
     lastRead = rs?.t.getTime() ?? null;
   }
   if (!opt.before) await markRead(me, roomId);
   if (opt.since) {
-    const rows = await db.select().from(m).where(and(eq(m.roomId, roomId), gt(m.updatedAt, new Date(opt.since)))).orderBy(asc(m.updatedAt)).limit(200);
+    const rows = await db.select().from(m).where(and(scope, gt(m.updatedAt, new Date(opt.since)))).orderBy(asc(m.updatedAt)).limit(200);
     return { messages: await withReactions(rows, me), more: false };
   }
   const where = opt.before
-    ? and(eq(m.roomId, roomId), eq(m.deleted, false), lt(m.createdAt, new Date(opt.before)))
-    : and(eq(m.roomId, roomId), eq(m.deleted, false));
+    ? and(scope, eq(m.deleted, false), lt(m.createdAt, new Date(opt.before)))
+    : and(scope, eq(m.deleted, false));
   const rows = await db.select().from(m).where(where).orderBy(desc(m.createdAt)).limit(PAGE);
   return { messages: await withReactions(rows.reverse(), me), more: rows.length === PAGE, lastRead };
 }
 
-export async function postMessage(roomId: string, u: { id: string; name: string }, text: string, replyTo?: string | null, attachments: Attachment[] = []) {
+export async function postMessage(roomId: string, u: { id: string; name: string }, text: string, replyTo?: string | null, attachments: Attachment[] = [], threadId: string | null = null) {
   const now = new Date();
   // Yanıt yalnızca aynı odadaki bir mesaja olabilir
   let replyToId: string | null = null;
@@ -78,7 +89,12 @@ export async function postMessage(roomId: string, u: { id: string; name: string 
     const [r] = await db.select({ id: m.id }).from(m).where(and(eq(m.id, replyTo), eq(m.roomId, roomId))).limit(1);
     replyToId = r?.id ?? null;
   }
-  const row = { id: randomUUID(), roomId, authorId: u.id, authorIdentity: u.id, authorName: u.name, content: text, createdAt: now, updatedAt: now, replyToId, attachments: attachments.length ? attachments : null };
+  const row = { id: randomUUID(), roomId, authorId: u.id, authorIdentity: u.id, authorName: u.name, content: text, createdAt: now, updatedAt: now, replyToId, attachments: attachments.length ? attachments : null, threadId };
+  // Konuya yazınca ana akıştaki başlangıç mesajı güncellensin (sayı/son etkinlik); konu adı yoksa verilir
+  if (threadId) {
+    const [p] = await db.select({ name: m.threadName, text: m.content }).from(m).where(eq(m.id, threadId)).limit(1);
+    await db.update(m).set({ updatedAt: now, ...(p && !p.name ? { threadName: threadTitle(p.text) } : {}) }).where(eq(m.id, threadId));
+  }
   await db.delete(typing).where(and(eq(typing.roomId, roomId), eq(typing.userId, u.id)));
   await db.insert(m).values(row);
   await markRead(u.id, roomId);
@@ -208,17 +224,40 @@ export async function messagesGet(roomId: string, me: string, url: string) {
   const term = q.get("q")?.trim();
   if (term) return { messages: await searchMessages(roomId, me, term.slice(0, 100)) };
   const since = Number(q.get("since")) || null;
+  const thread = q.get("thread");
+  if (thread) {
+    const [p] = await db.select().from(m).where(and(eq(m.id, thread), eq(m.roomId, roomId))).limit(1);
+    if (!p || p.threadId) return { messages: [], more: false, error: "Konu bulunamadı" };
+    const res = await listMessages(roomId, me, { since, before: Number(q.get("before")) || null, thread });
+    return { ...res, parent: since ? undefined : (await withReactions([p], me))[0] };
+  }
   const res = await listMessages(roomId, me, { since, before: Number(q.get("before")) || null });
   return since ? { ...res, typing: await typingIn(roomId, me) } : res;
 }
 
 /** Mesaj uçlarının ortak POST'u: { typing: true } ya da { text, replyTo }. */
-export async function messagesPost(roomId: string, u: { id: string; name: string }, body: { text?: unknown; replyTo?: unknown; typing?: unknown; attachments?: unknown }) {
+export async function messagesPost(roomId: string, u: { id: string; name: string }, body: { text?: unknown; replyTo?: unknown; typing?: unknown; attachments?: unknown; thread?: unknown }) {
   if (body.typing) { await setTyping(roomId, u); return { ok: true as const, typing: true as const }; }
   const t = typeof body.text === "string" ? body.text.trim().slice(0, 2000) : "";
   const att = cleanAttachments(body.attachments);
   if (att === null) return { error: "Geçersiz ek", status: 400 } as const;
   if (!t && !att.length) return { error: "Boş mesaj", status: 400 } as const;
   if (await rateLimited(`chat:${u.id}`, 8, 10)) return { error: "Çok hızlı mesaj gönderiyorsun", status: 429 } as const;
-  return { ok: true as const, message: await postMessage(roomId, u, t, typeof body.replyTo === "string" ? body.replyTo : null, att) };
+  let thread: string | null = null;
+  if (typeof body.thread === "string") {
+    const [p] = await db.select({ id: m.id, threadId: m.threadId, deleted: m.deleted }).from(m).where(and(eq(m.id, body.thread), eq(m.roomId, roomId))).limit(1);
+    if (!p || p.threadId || p.deleted) return { error: "Konu bulunamadı", status: 404 } as const;
+    thread = p.id;
+  }
+  return { ok: true as const, message: await postMessage(roomId, u, t, typeof body.replyTo === "string" ? body.replyTo : null, att, thread) };
+}
+
+/** Konu adı: verilmezse mesajın başı. */
+export function threadTitle(text: string) {
+  return text.replace(/<a?:([A-Za-z0-9_]+):[^>]+>/g, ":$1:").replace(/[*_~`>#|]/g, "").replace(/\s+/g, " ").trim().slice(0, 40) || "Konu";
+}
+
+/** Mesajdan konu aç ya da konunun adını değiştir. */
+export async function setThreadName(id: string, name: string) {
+  await db.update(m).set({ threadName: name, updatedAt: new Date() }).where(eq(m.id, id));
 }

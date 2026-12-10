@@ -96,7 +96,16 @@ export const roomMessage = pgTable("room_message", {
   replyToId: text("reply_to_id"),               // yanıtlanan mesaj (silinse de iz kalır)
   pinnedAt: timestamp("pinned_at"),             // sabitlenme zamanı (boşsa sabit değil)
   attachments: jsonb("attachments").$type<Attachment[]>(), // dosya/resim/GIF/çıkartma ekleri
-}, (t) => [index("room_message_room_time_idx").on(t.roomId, t.createdAt), index("room_message_room_upd_idx").on(t.roomId, t.updatedAt)]);
+  threadId: text("thread_id"),                  // konu mesajıysa: konuyu başlatan mesaj (ana akışta görünmez)
+  threadName: text("thread_name"),              // bu mesajdan konu açıldıysa konunun adı
+}, (t) => [index("room_message_room_time_idx").on(t.roomId, t.createdAt), index("room_message_room_upd_idx").on(t.roomId, t.updatedAt), index("room_message_thread_idx").on(t.threadId, t.createdAt)]);
+
+/** Bağlantı önizlemesi önbelleği (Open Graph). */
+export const linkPreview = pgTable("link_preview", {
+  url: text("url").primaryKey(),
+  data: jsonb("data").$type<{ title?: string; description?: string; image?: string; site?: string; color?: string } | null>(),
+  fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+});
 
 // ── Sunucusuz görüşme (LiveKit yokken): tarayıcılar birbirine doğrudan (WebRTC) bağlanır.
 // Bağlantı kurmak için gereken kısa mesajlar (teklif/cevap/ağ adayı) bu tablolardan geçer.

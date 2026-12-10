@@ -1,11 +1,12 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { Hash, Loader2, Pencil, Pin, PinOff, PlusCircle, Reply, Search, SendHorizontal, Smile, SmilePlus, Sticker, Trash2, Upload, X } from "lucide-react";
+import { Hash, Loader2, MessagesSquare, Pencil, Pin, PinOff, PlusCircle, Reply, Search, SendHorizontal, Smile, SmilePlus, Sticker, Trash2, Upload, X } from "lucide-react";
 import { Attachments, PendingFiles } from "../chat/attachments";
 import { GifPicker, StickerPicker } from "../chat/media-pickers";
 import { uploadFile, type Attachment } from "@/lib/upload-client";
 import { CustomEmoji, Markdown, plain } from "../chat/markdown";
+import { LinkEmbeds } from "../chat/link-embeds";
 import { EmojiPicker, rememberEmoji } from "../chat/emoji-picker";
 import { Avatar } from "../avatar";
 import { timeOf } from "../meeting/ui";
@@ -25,6 +26,8 @@ type Msg = {
   replyTo: { id: string; identity: string; name: string; text: string; deleted: boolean } | null;
   pinned: boolean;
   attachments: Attachment[];
+  threadId: string | null;
+  thread: { name: string; count: number; last: number | null } | null;
 };
 type Pending = { key: string; file: File; att?: Attachment; progress: number; error?: string };
 
@@ -33,8 +36,10 @@ type Pending = { key: string; file: File; att?: Attachment; progress: number; er
  * base: mesaj API'si; title: yazma kutusundaki ad ("#genel" ya da "@Ayşe").
  * canModerate: başkalarının mesajlarını silebilir ("Mesajları yönet").
  */
-export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, canModerate = false, canPin = canModerate, emojis = [], stickers }: {
+export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, canModerate = false, canPin = canModerate, emojis = [], stickers, thread, onCloseThread }: {
   base: string; title: string; welcome: string; sub: string; me: Me; icon?: React.ReactNode; placeholder?: string; canModerate?: boolean; canPin?: boolean;
+  /** Konu paneli: bu mesajın konusu gösterilir (araç çubuğu ve iç içe konu yok). */
+  thread?: string; onCloseThread?: () => void;
   emojis?: { id: string; name: string; animated: boolean }[]; stickers?: { id: string; name: string; url: string }[];
 }) {
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -54,6 +59,15 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
   const [pending, setPending] = useState<Pending[]>([]);
   const [dragging, setDragging] = useState(false);
   const [popup, setPopup] = useState<"gif" | "sticker" | null>(null);
+  const [openThread, setOpenThread] = useState<string | null>(null);
+  const [parent, setParent] = useState<Msg | null>(null);
+  /** API adresi (konu panelinde ?thread= eklenir). */
+  const u = useCallback((extra: Record<string, string> = {}) => {
+    const p = new URLSearchParams(extra);
+    if (thread) p.set("thread", thread);
+    const qs = p.toString();
+    return qs ? `${base}?${qs}` : base;
+  }, [base, thread]);
   const [lastRead, setLastRead] = useState<number | null>(null); // "YENİ" çizgisi için (açılıştaki okunma zamanı)
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true); // en alttaysak yeni mesajda aşağı kay
@@ -72,23 +86,23 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
 
   useEffect(() => {
     let stop = false;
-    fetch(base).then((r) => r.json()).then((d: { messages: Msg[]; more: boolean; lastRead: number | null }) => {
+    fetch(u()).then((r) => r.json()).then((d: { messages: Msg[]; more: boolean; lastRead: number | null; parent?: Msg }) => {
       if (stop) return;
-      merge(d.messages); setMore(d.more); setLastRead(d.lastRead);
+      merge(d.messages); setMore(d.more); setLastRead(d.lastRead ?? null); setParent(d.parent ?? null);
       if (!since.current) since.current = Date.now() - 1000;
     }).catch(() => {}).finally(() => !stop && setLoading(false));
     return () => { stop = true; };
-  }, [base, merge]);
+  }, [u, merge]);
 
   // Canlı akış: son gördüğümden sonra değişenleri sor (yeni, düzenlenen, tepki alan, silinen)
   useEffect(() => {
     if (loading) return;
     const t = setInterval(async () => {
-      const r = await fetch(`${base}?since=${since.current}`).catch(() => null);
+      const r = await fetch(u({ since: String(since.current) })).catch(() => null);
       if (r?.ok) { const d = await r.json(); merge(d.messages); setTypers(d.typing ?? []); }
     }, POLL_MS);
     return () => clearInterval(t);
-  }, [base, loading, merge]);
+  }, [u, loading, merge]);
 
   useEffect(() => {
     const el = listRef.current;
@@ -98,7 +112,7 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
   const loadOlder = async () => {
     const el = listRef.current;
     const prevH = el?.scrollHeight ?? 0;
-    const r = await fetch(`${base}?before=${messages[0]?.ts ?? Date.now()}`);
+    const r = await fetch(u({ before: String(messages[0]?.ts ?? Date.now()) }));
     if (!r.ok) return;
     const d = await r.json();
     stick.current = false;
@@ -125,7 +139,7 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
 
   const post = async (body: { text: string; replyTo?: string; attachments?: Attachment[] }) => {
     stick.current = true; lastTyping.current = 0;
-    const r = await fetch(base, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    const r = await fetch(base, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, thread }) }).catch(() => null);
     const d = await r?.json().catch(() => ({}));
     if (r?.ok) { merge([d.message]); return true; }
     setError(d?.error ?? "Mesaj gönderilemedi");
@@ -186,13 +200,20 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
     const r = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined }).catch(() => null);
     if (!r?.ok) { setError((await r?.json().catch(() => ({})))?.error ?? "Yapılamadı"); return; }
     // Değişikliği hemen çek (bir sonraki nabzı bekleme)
-    const u = await fetch(`${base}?since=${since.current}`).catch(() => null);
-    if (u?.ok) merge((await u.json()).messages);
+    const r2 = await fetch(u({ since: String(since.current) })).catch(() => null);
+    if (r2?.ok) merge((await r2.json()).messages);
+  };
+
+  /** Mesajdan konu aç (adı mesajın başı) ve paneli göster. */
+  const startThread = async (m: Msg) => {
+    if (!m.thread) await act(`/api/messages/${m.id}/thread`, "POST", {});
+    setOpenThread(m.id);
   };
   const react = (id: string, emoji: string) => { setPicker(null); rememberEmoji(emoji); void act(`/api/messages/${id}/reactions`, "POST", { emoji }); };
 
   return (
-    <div className="relative flex h-full flex-col"
+    <div className="flex h-full min-w-0">
+    <div className="relative flex h-full min-w-0 flex-1 flex-col"
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
       onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDragging(false); addFiles(e.dataTransfer.files); } }}>
@@ -204,13 +225,21 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
         </div>
       )}
       {/* Kanal araçları: sabitlenenler ve arama */}
+      {thread ? (
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
+          <MessagesSquare size={18} className="text-muted" />
+          <b className="min-w-0 truncate" data-thread-title>{parent?.thread?.name ?? "Konu"}</b>
+          <button onClick={onCloseThread} aria-label="Konuyu kapat" className="ml-auto rounded-full p-1 text-muted hover:text-text"><X size={18} /></button>
+        </div>
+      ) : (
       <div className="absolute right-4 top-2 z-20 flex items-center gap-1 rounded-xl border border-border bg-[#11142a]/90 p-1 shadow-lg backdrop-blur">
         <button onClick={() => setPanel(panel === "pins" ? null : "pins")} aria-pressed={panel === "pins"} aria-label="Sabitlenmiş mesajlar" title="Sabitlenmiş mesajlar"
           className={`rounded-lg p-1.5 ${panel === "pins" ? "bg-surface-3 text-text" : "text-muted hover:text-text"}`}><Pin size={16} /></button>
         <button onClick={() => setPanel(panel === "search" ? null : "search")} aria-pressed={panel === "search"} aria-label="Bu sohbette ara" title="Bu sohbette ara"
           className={`rounded-lg p-1.5 ${panel === "search" ? "bg-surface-3 text-text" : "text-muted hover:text-text"}`}><Search size={16} /></button>
       </div>
-      {panel && <SidePanel kind={panel} base={base} me={me} onClose={() => setPanel(null)} onJump={(id) => { jump(id); }} />}
+      )}
+      {panel && !thread && <SidePanel kind={panel} base={base} me={me} onClose={() => setPanel(null)} onJump={(id) => { jump(id); }} />}
       <div
         ref={listRef}
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}
@@ -223,6 +252,21 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
           <>
             {more ? (
               <button onClick={loadOlder} className="mx-auto my-4 block rounded-full border border-border px-4 py-1.5 text-xs text-muted hover:text-text">Daha eski mesajlar</button>
+            ) : thread ? (
+              <div className="pb-2 pt-4" data-thread-parent>
+                {parent && (
+                  <div className="rounded-2xl border border-border bg-surface-2/40 p-3">
+                    <div className="flex items-center gap-2">
+                      <Avatar name={parent.name} seed={parent.identity} size={28} />
+                      <Name id={parent.identity} name={parent.name} className="font-semibold" />
+                      <span className="text-xs text-muted">{timeOf(parent.ts)}</span>
+                    </div>
+                    <div className="mt-1 whitespace-pre-wrap break-words"><Markdown text={parent.text} meUsername={me.username} /></div>
+                    {parent.attachments.length > 0 && <Attachments items={parent.attachments} />}
+                  </div>
+                )}
+                <p className="mt-3 text-xs text-muted">Konunun başlangıcı</p>
+              </div>
             ) : (
               <div className="pb-4 pt-10">
                 {icon ?? <span className="flex h-16 w-16 items-center justify-center rounded-full brand-gradient text-white shadow-[0_0_50px_rgb(155_92_255/0.35)]"><Hash size={32} /></span>}
@@ -276,6 +320,16 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
                       </div>
                     )}
                     {m.attachments.length > 0 && <Attachments items={m.attachments} />}
+                    <LinkEmbeds text={m.text} />
+                    {m.thread && !thread && (
+                      <button type="button" onClick={() => setOpenThread(m.id)} data-thread-summary={m.thread.name}
+                        className="mt-1.5 flex max-w-md items-center gap-2 rounded-xl border border-border bg-surface-2/60 px-3 py-2 text-left text-sm hover:border-primary/50">
+                        <MessagesSquare size={16} className="shrink-0 text-primary" />
+                        <b className="min-w-0 truncate">{m.thread.name}</b>
+                        <span className="shrink-0 font-semibold text-primary">{m.thread.count} mesaj ›</span>
+                        {m.thread.last && <span className="shrink-0 text-xs text-muted">{timeOf(m.thread.last)}</span>}
+                      </button>
+                    )}
                     {m.reactions.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
                         {m.reactions.map((r) => (
@@ -294,6 +348,8 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
                       {QUICK.map((e) => <button key={e} onClick={() => react(m.id, e)} aria-label={`${e} tepkisi ver`} className="rounded-md px-1.5 py-1 text-sm hover:bg-surface-3">{e}</button>)}
                       <button onClick={() => setPicker(picker === m.id ? null : m.id)} aria-label="Tepki ekle" title="Tepki ekle" className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-text"><SmilePlus size={15} /></button>
                       <button onClick={() => startReply(m)} aria-label="Yanıtla" title="Yanıtla" className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-text"><Reply size={15} /></button>
+                      {!thread && <button onClick={() => void startThread(m)} aria-label={m.thread ? "Konuyu aç" : "Konu oluştur"} title={m.thread ? "Konuyu aç" : "Konu oluştur"}
+                        className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-text"><MessagesSquare size={15} /></button>}
                       {canPin && <button onClick={() => void act(`/api/messages/${m.id}/pin`, "POST")} aria-label={m.pinned ? "Sabitlemeyi kaldır" : "Mesajı sabitle"} title={m.pinned ? "Sabitlemeyi kaldır" : "Sabitle"}
                         className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-text">{m.pinned ? <PinOff size={15} /> : <Pin size={15} />}</button>}
                       {mine && <button onClick={() => setEditing(m.id)} aria-label="Mesajı düzenle" title="Düzenle" className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-text"><Pencil size={15} /></button>}
@@ -354,6 +410,13 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
         </div>
         <TypingLine typers={typers} />
       </form>
+    </div>
+    {openThread && !thread && (
+      <aside className="flex h-full w-[min(440px,45%)] shrink-0 flex-col border-l border-border bg-[#0b0d1d]/60" aria-label="Konu">
+        <TextChannel key={openThread} base={base} thread={openThread} onCloseThread={() => setOpenThread(null)} title={title} welcome="" sub="" me={me}
+          canModerate={canModerate} canPin={canPin} emojis={emojis} stickers={stickers} placeholder="Konuya yaz…" />
+      </aside>
+    )}
     </div>
   );
 }
