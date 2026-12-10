@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Meeting } from "@/components/meeting/meeting";
 import { Splash } from "@/components/splash";
 import { Logo } from "@/components/logo";
@@ -19,6 +20,7 @@ export default function RoomPage({ params }: PageProps<"/[code]">) {
 
 async function RoomLoader({ params }: { params: PageProps<"/[code]">["params"] }) {
   const { code } = await params;
+  await connection(); // oda bilgisi her istekte veritabanından okunur (önceden çizilmez)
   const [room, session] = await Promise.all([getRoomByCode(code), getSession()]);
   if (!room) return <RoomNotFound code={code} />;
 

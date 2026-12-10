@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Hand, MicOff } from "lucide-react";
+import { AlertTriangle, Hand, MicOff, WifiOff } from "lucide-react";
 import { Avatar } from "../avatar";
 import { CallUI, useToast, type CallModel, type Join, type LeaveReason, type Person, type TileItem } from "./call-ui";
 import { Mesh, type RemotePeer } from "./mesh";
@@ -45,7 +45,7 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
   const people: Person[] = useMemo(() => [me, ...snap.peers.map(toPerson)], [me, snap.peers]);
 
   // Kutucuklar ve ses elemanları için akışlar
-  const streams = new Map<string, { stream: MediaStream | null; cam: boolean; mirror: boolean }>();
+  const streams = new Map<string, { stream: MediaStream | null; cam: boolean; mirror: boolean; failed?: boolean }>();
   const cameraTiles: TileItem[] = [];
   const screenTiles: TileItem[] = [];
   cameraTiles.push({ key: `${me.id}:cam`, person: me, screen: false, speaking: snap.localSpeaking });
@@ -57,7 +57,7 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
   for (const p of snap.peers) {
     const person = toPerson(p);
     cameraTiles.push({ key: `${p.id}:cam`, person, screen: false, speaking: p.speaking });
-    streams.set(`${p.id}:cam`, { stream: p.camStream, cam: !!p.state.cam, mirror: false });
+    streams.set(`${p.id}:cam`, { stream: p.camStream, cam: !!p.state.cam, mirror: false, failed: p.link === "failed" });
     if (p.screenStream) {
       screenTiles.push({ key: `${p.id}:screen`, person, screen: true, speaking: false });
       streams.set(`${p.id}:screen`, { stream: p.screenStream, cam: true, mirror: false });
@@ -73,7 +73,7 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
     people, cameraTiles, screenTiles,
     renderTile: (t, size) => {
       const s = streams.get(t.key);
-      return <StreamTile item={t} stream={s?.stream ?? null} camOn={!!s?.cam} mirror={!!s?.mirror} size={size} />;
+      return <StreamTile item={t} stream={s?.stream ?? null} camOn={!!s?.cam} mirror={!!s?.mirror} failed={!!s?.failed} size={size} />;
     },
     toggleMic: () => void mesh.toggleMic(),
     toggleCam: () => void mesh.toggleCam(),
@@ -83,8 +83,19 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
     subscribeChat,
   };
 
+  // Doğrudan bağlantıda herkes herkese ayrı görüntü gönderir; kalabalıkta uyar
+  const crowded = snap.peers.filter((p) => p.link !== "none").length >= CROWDED;
+  const [crowdClosed, setCrowdClosed] = useState(false);
+
   return (
-    <div className="h-screen">
+    <div className="relative h-screen">
+      {crowded && !crowdClosed && (
+        <div role="status" className="absolute bottom-24 left-1/2 z-30 flex w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 items-start gap-2 rounded-2xl border border-warning/40 bg-surface p-3 text-sm shadow-2xl">
+          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warning" />
+          <p className="flex-1">Odada çok kişi var. Görüntü takılırsa kameranı kapatmak sesi rahatlatır.</p>
+          <button onClick={() => setCrowdClosed(true)} className="text-xs text-muted hover:text-text">Tamam</button>
+        </div>
+      )}
       <CallUI room={room} role={join.role} model={model} toast={toast} flash={flash} />
       {/* Karşı tarafların sesi (görüntü kutucukları sessiz; ses buradan çalar) */}
       {snap.peers.map((p) => <RemoteAudio key={p.id} stream={p.camStream} />)}
@@ -92,6 +103,8 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
     </div>
   );
 }
+
+const CROWDED = 6;
 
 function toPerson(p: RemotePeer): Person {
   const guest = p.identity.startsWith("guest_");
@@ -110,14 +123,18 @@ function RemoteAudio({ stream }: { stream: MediaStream | null }) {
 }
 
 /** Kutucuk: görüntü varsa görüntü, yoksa baş harfler; konuşurken yankı halkası. */
-function StreamTile({ item, stream, camOn, mirror, size }: { item: TileItem; stream: MediaStream | null; camOn: boolean; mirror: boolean; size: "lg" | "sm" }) {
+function StreamTile({ item, stream, camOn, mirror, failed, size }: {
+  item: TileItem; stream: MediaStream | null; camOn: boolean; mirror: boolean; failed: boolean; size: "lg" | "sm";
+}) {
   const ref = useRef<HTMLVideoElement>(null);
   const { person: p, screen, speaking } = item;
-  const hasVideo = camOn && !!stream?.getVideoTracks().some((t) => t.readyState === "live");
+  // İlk kare gelene kadar baş harfleri göster (yoksa kutucuk bir an beyaz/siyah kalır)
+  const [frame, setFrame] = useState(false);
+  const hasVideo = camOn && frame && !!stream?.getVideoTracks().some((t) => t.readyState === "live");
   useEffect(() => {
     const el = ref.current;
     if (el && el.srcObject !== stream) el.srcObject = stream;
-  }, [stream, hasVideo]);
+  }, [stream]);
   const name = p.name || "Katılımcı";
   const label = screen ? `${name} sunuyor` : p.isLocal ? `${name} (Sen)` : name;
 
@@ -129,6 +146,7 @@ function StreamTile({ item, stream, camOn, mirror, size }: { item: TileItem; str
     >
       <video
         ref={ref} autoPlay playsInline muted
+        onLoadedData={() => setFrame(true)} onResize={() => setFrame(true)} onEmptied={() => setFrame(false)}
         className={`absolute inset-0 h-full w-full ${screen ? "bg-black object-contain" : "object-cover"} ${mirror ? "-scale-x-100" : ""} ${hasVideo ? "" : "invisible"}`}
       />
       {!hasVideo && <Avatar name={name} seed={p.seed} size={size === "lg" ? 88 : 44} />}
@@ -136,7 +154,12 @@ function StreamTile({ item, stream, camOn, mirror, size }: { item: TileItem; str
         {!screen && !p.mic && <MicOff size={12} className="shrink-0 text-danger" aria-label="Mikrofonu kapalı" />}
         <span className="truncate">{label}</span>
       </div>
-      {p.hand && !screen && (
+      {failed && !screen && (
+        <div data-link="failed" className="absolute inset-x-2 top-2 flex items-center justify-center gap-1.5 rounded-lg bg-black/70 px-2 py-1.5 text-center text-xs text-white">
+          <WifiOff size={12} className="shrink-0 text-warning" /> Bağlantı kurulamadı (ağınız doğrudan bağlantıya izin vermiyor olabilir)
+        </div>
+      )}
+      {p.hand && !screen && !failed && (
         <div className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-warning px-2 py-1 text-xs font-medium text-black">
           <Hand size={12} /> Söz istiyor
         </div>

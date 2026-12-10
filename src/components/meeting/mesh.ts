@@ -16,7 +16,11 @@ type RemoteInfo = { id: string; identity: string; name: string; role: Role; stat
 type Signal = { id: number; from: string; kind: string; data: unknown };
 type SyncResponse = { me: { role: Role }; peers: RemoteInfo[]; signals: Signal[]; cursor: number };
 
-export type RemotePeer = RemoteInfo & { camStream: MediaStream | null; screenStream: MediaStream | null; speaking: boolean };
+/** link: doğrudan bağlantının durumu ("none": bağlantı gerekmiyor, ör. sahnede iki dinleyici). */
+export type RemotePeer = RemoteInfo & {
+  camStream: MediaStream | null; screenStream: MediaStream | null; speaking: boolean;
+  link: "none" | "connecting" | "connected" | "failed";
+};
 export type MeshSnapshot = {
   status: "connecting" | "connected" | "reconnecting";
   role: Role;
@@ -33,7 +37,11 @@ type Link = {
   ignoreOffer: boolean;
   queue: Promise<void>;
   streams: Map<string, MediaStream>;
+  createdAt: number;
 };
+
+/** Bu süre içinde kurulamayan bağlantı "kurulamadı" sayılır (ağ doğrudan bağlantıya izin vermiyor olabilir). */
+const LINK_TIMEOUT_MS = 20_000;
 
 const FAST_MS = 400;   // bağlantı kurulurken
 const SLOW_MS = 2000;  // sakin dönemde
@@ -235,6 +243,7 @@ export class Mesh {
       const p = this.remote.get(id);
       if (!p || !this.needLink(p)) this.closeLink(id);
     }
+    if (this.links.size !== this.lastLinkCount) { this.lastLinkCount = this.links.size; this.applyQuality(); }
 
     for (const s of d.signals) {
       if (s.kind === "chat") { this.emit({ type: "chat", message: s.data as ChatMessage }); continue; }
@@ -279,7 +288,7 @@ export class Mesh {
 
   private openLink(id: string): Link {
     const pc = new RTCPeerConnection({ iceServers: this.opts.iceServers });
-    const link: Link = { pc, polite: this.opts.peerId < id, makingOffer: false, ignoreOffer: false, queue: Promise.resolve(), streams: new Map() };
+    const link: Link = { pc, polite: this.opts.peerId < id, makingOffer: false, ignoreOffer: false, queue: Promise.resolve(), streams: new Map(), createdAt: Date.now() };
     this.links.set(id, link);
 
     pc.onnegotiationneeded = async () => {
@@ -304,11 +313,7 @@ export class Mesh {
     };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === "failed") pc.restartIce();
-      if (pc.connectionState === "connected") {
-        for (const sn of pc.getSenders()) {
-          if (sn.track?.kind === "video") void limitBitrate(sn, sn.track && this.screenStream?.getTracks().includes(sn.track) ? 2_500_000 : 900_000);
-        }
-      }
+      if (pc.connectionState === "connected") this.applyQuality();
       this.set({ peers: this.buildPeers() });
     };
 
@@ -328,6 +333,7 @@ export class Mesh {
         await pc.setLocalDescription();
         this.send(from, "sdp", pc.localDescription?.toJSON());
       }
+      this.applyQuality(); // yeni eklenen görüntü parçaları da sınır alsın
     } else if (s.kind === "ice") {
       try { await pc.addIceCandidate(s.data as RTCIceCandidateInit); } catch (e) { if (!link.ignoreOffer) throw e; }
     }
@@ -375,8 +381,39 @@ export class Mesh {
           else if (s.id === p.state.camStream || !camStream) camStream = this.stable(s.id, live);
         }
       }
-      return { ...p, camStream, screenStream, speaking: this.speaking.has(p.id) };
+      return { ...p, camStream, screenStream, speaking: this.speaking.has(p.id), link: this.linkStatus(p, l) };
     });
+  }
+
+  private linkStatus(p: RemoteInfo, l: Link | undefined): RemotePeer["link"] {
+    if (!l) return "none";
+    const st = l.pc.connectionState;
+    if (st === "connected") return "connected";
+    // Gönderecek ya da alacak bir şey yoksa bağlantı kurulmaz; bu bir hata değil
+    const hasMedia = l.pc.getSenders().some((s) => s.track) || p.state.mic || p.state.cam || p.state.screen;
+    if (st === "failed" || (hasMedia && Date.now() - l.createdAt > LINK_TIMEOUT_MS)) return "failed";
+    return "connecting";
+  }
+
+  /**
+   * Kişi arttıkça her kişiye giden görüntüyü küçült: herkes herkese ayrı gönderdiği için
+   * toplam yükleme (upload) kişi sayısıyla çarpılır. Böylece 6–8 kişide de hat tıkanmaz.
+   */
+  private lastLinkCount = 0;
+  private applyQuality() {
+    const n = Math.max(1, this.links.size);
+    const camBitrate = Math.round(Math.min(900_000, Math.max(150_000, 1_800_000 / n)));
+    const camScale = n <= 2 ? 1 : n <= 4 ? 1.5 : 2;
+    const screenBitrate = Math.round(Math.min(2_500_000, Math.max(500_000, 4_000_000 / n)));
+    const screenTracks = this.screenStream?.getTracks() ?? [];
+    for (const l of this.links.values()) {
+      if (l.pc.connectionState !== "connected") continue;
+      for (const sn of l.pc.getSenders()) {
+        if (sn.track?.kind !== "video") continue;
+        const screen = screenTracks.includes(sn.track);
+        void tuneSender(sn, screen ? screenBitrate : camBitrate, screen ? 1 : camScale);
+      }
+    }
   }
 
   /** Parçalar değişmedikçe aynı akış nesnesini ver (yoksa <audio> sürekli yeniden başlar ve ses kesilir). */
@@ -454,12 +491,14 @@ export class Mesh {
   }
 }
 
-/** Çok kişide yükleme hattı tıkanmasın: görüntü bit hızına üst sınır. */
-async function limitBitrate(sender: RTCRtpSender, max: number) {
+/** Görüntü bit hızına üst sınır ve çözünürlük küçültme. */
+async function tuneSender(sender: RTCRtpSender, maxBitrate: number, scale: number) {
   try {
     const p = sender.getParameters();
-    if (!p.encodings?.length) p.encodings = [{}];
-    p.encodings[0].maxBitrate = max;
+    if (!p.encodings?.length) return; // pazarlık bitmeden ayarlanamaz; bağlanınca yeniden denenir
+    if (p.encodings[0].maxBitrate === maxBitrate && p.encodings[0].scaleResolutionDownBy === scale) return;
+    p.encodings[0].maxBitrate = maxBitrate;
+    p.encodings[0].scaleResolutionDownBy = scale;
     await sender.setParameters(p);
   } catch { /* desteklenmiyorsa varsayılan */ }
 }
