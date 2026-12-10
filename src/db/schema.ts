@@ -1,5 +1,5 @@
 import {
-  pgTable, text, timestamp, boolean, pgEnum, primaryKey, index,
+  pgTable, text, timestamp, boolean, pgEnum, primaryKey, index, jsonb, bigserial,
 } from "drizzle-orm/pg-core";
 
 // ── Kimlik doğrulama tabloları (Better Auth'un beklediği yapı) ─────────────
@@ -98,3 +98,30 @@ export const joinRequest = pgTable("join_request", {
   status: joinRequestStatus("status").notNull().default("pending"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("join_request_room_idx").on(t.roomId, t.status)]);
+
+// ── Sunucusuz görüşme (LiveKit yokken): tarayıcılar birbirine doğrudan (WebRTC) bağlanır.
+// Bağlantı kurmak için gereken kısa mesajlar (teklif/cevap/ağ adayı) bu tablolardan geçer.
+
+/** Odadaki kişi (bir sekme = bir kayıt). lastSeen birkaç saniyede bir yenilenir; yenilenmeyen ayrılmış sayılır. */
+export const roomPeer = pgTable("room_peer", {
+  id: text("id").primaryKey(),
+  roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
+  identity: text("identity").notNull(), // hesap id'si veya guest_…
+  name: text("name").notNull(),
+  role: text("role").notNull(), // owner | speaker | listener
+  state: jsonb("state").$type<Record<string, unknown>>().notNull().default({}),
+  kicked: boolean("kicked").notNull().default(false),
+  lastSeen: timestamp("last_seen").notNull().defaultNow(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("room_peer_room_idx").on(t.roomId, t.lastSeen)]);
+
+/** Kişiden kişiye (toPeer) veya odadaki herkese (toPeer boş) giden kısa mesajlar. Birkaç dakika sonra silinir. */
+export const roomSignal = pgTable("room_signal", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
+  fromPeer: text("from_peer").notNull(),
+  toPeer: text("to_peer"),
+  kind: text("kind").notNull(),
+  data: jsonb("data"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("room_signal_room_idx").on(t.roomId, t.id)]);

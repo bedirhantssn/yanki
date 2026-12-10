@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { readJson, requireOwner } from "@/lib/room-access";
 import { moderate } from "@/lib/livekit";
+import { mediaMode, p2pModerate } from "@/lib/p2p";
 
 /** Oda sahibi: birini görüşmeden çıkar ("kick") veya mikrofonunu kapat ("mute"). */
 export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/moderate">) {
@@ -10,9 +11,15 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/mo
   if (typeof identity !== "string" || (action !== "kick" && action !== "mute")) {
     return NextResponse.json({ error: "Geçersiz istek" }, { status: 400 });
   }
-  if (identity === a.room.ownerId) return NextResponse.json({ error: "Kendine uygulayamazsın" }, { status: 400 });
   try {
-    await moderate(a.room.code, identity, action);
+    if (mediaMode() === "p2p") {
+      // Sunucusuz modda "identity" kişinin oturum (peer) kimliğidir
+      const p = await p2pModerate(a.room.id, identity, action === "kick" ? "kick" : "mute", a.room.ownerId);
+      if (!p) return NextResponse.json({ error: "Kendine uygulayamazsın" }, { status: 400 });
+    } else {
+      if (identity === a.room.ownerId) return NextResponse.json({ error: "Kendine uygulayamazsın" }, { status: 400 });
+      await moderate(a.room.code, identity, action);
+    }
   } catch {
     return NextResponse.json({ error: "Katılımcı odada değil" }, { status: 404 });
   }

@@ -4,6 +4,7 @@ import { and, desc, eq, lt } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getRoomByCode } from "@/lib/rooms";
 import { broadcastChat, verifyParticipant } from "@/lib/livekit";
+import { broadcast, mediaMode, peerFromToken } from "@/lib/p2p";
 import type { ChatMessage } from "@/lib/chat-types";
 
 
@@ -28,7 +29,14 @@ function bearer(req: Request) {
 async function auth(req: Request, code: string) {
   const room = await getRoomByCode(code);
   if (!room) return { error: NextResponse.json({ error: "Oda bulunamadı" }, { status: 404 }) };
-  const who = await verifyParticipant(bearer(req), room.code);
+  const token = bearer(req);
+  let who: { identity: string; name: string } | null;
+  if (mediaMode() === "p2p") {
+    const p = await peerFromToken(token, room.id);
+    who = p && !p.kicked ? { identity: p.identity, name: p.name } : null;
+  } else {
+    who = await verifyParticipant(token, room.code);
+  }
   if (!who) return { error: NextResponse.json({ error: "Bu odanın katılımcısı değilsin" }, { status: 401 }) };
   return { room, who };
 }
@@ -75,6 +83,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/me
       createdAt: new Date(msg.ts),
     });
   }
-  await broadcastChat(a.room.code, msg);
+  if (mediaMode() === "p2p") await broadcast(a.room.id, "chat", msg);
+  else await broadcastChat(a.room.code, msg);
   return NextResponse.json({ message: msg });
 }

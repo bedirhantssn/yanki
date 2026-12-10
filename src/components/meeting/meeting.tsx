@@ -12,7 +12,7 @@ import { CircleBtn } from "./ui";
 import { useAudioLevel, useLocalMedia, type MediaError } from "./use-local-media";
 import type { Join, LeaveReason } from "./call";
 
-// Görüşme ekranı (LiveKit) yalnızca "Katıl"a basınca yüklenir; ilk sayfa hafif kalır.
+// Görüşme ekranı yalnızca "Katıl"a basınca yüklenir; ilk sayfa hafif kalır.
 const Call = dynamic(() => import("./call").then((m) => m.Call));
 
 export type MeetingRoom = { code: string; name: string; kind: "meeting" | "stage"; isOwner: boolean; persistent: boolean; locked: boolean };
@@ -59,7 +59,7 @@ export function Meeting({ room, me }: { room: MeetingRoom; me: Me | null }) {
       micId: media.stream?.getAudioTracks()[0]?.getSettings().deviceId,
       camId: media.stream?.getVideoTracks()[0]?.getSettings().deviceId,
     };
-    media.stopAll(); // önizleme kamerasını bırak; LiveKit kendi parçalarını açacak
+    media.stopAll(); // önizleme kamerasını bırak; görüşme kendi parçalarını açacak
     setPhase({ at: "call", join: j });
   }
 

@@ -1,0 +1,146 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Hand, MicOff } from "lucide-react";
+import { Avatar } from "../avatar";
+import { CallUI, useToast, type CallModel, type Join, type LeaveReason, type Person, type TileItem } from "./call-ui";
+import { Mesh, type RemotePeer } from "./mesh";
+import type { MeetingRoom } from "./meeting";
+import type { ChatMessage } from "@/lib/chat-types";
+
+type P2PJoin = Extract<Join, { mode: "p2p" }>;
+
+/** Sunucusuz görüşme: tarayıcılar birbirine doğrudan bağlanır (LiveKit gerekmez). */
+export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJoin; onLeave: (reason: LeaveReason) => void }) {
+  const [mesh] = useState(() => new Mesh({
+    code: room.code, token: join.token, peerId: join.peerId, role: join.role, cursor: join.cursor,
+    iceServers: join.iceServers, mic: join.mic, cam: join.cam, micId: join.micId, camId: join.camId,
+  }));
+  const snap = useSyncExternalStore(mesh.subscribe, mesh.getSnapshot, mesh.getSnapshot);
+  const { toast, flash } = useToast();
+  const chatSubs = useRef(new Set<(m: ChatMessage) => void>());
+  const onLeaveRef = useRef(onLeave);
+  useEffect(() => { onLeaveRef.current = onLeave; });
+
+  useEffect(() => {
+    const off = mesh.onEvent((e) => {
+      if (e.type === "chat") chatSubs.current.forEach((cb) => cb(e.message));
+      else if (e.type === "muted") flash("Oda sahibi mikrofonunu kapattı");
+      else if (e.type === "error") flash(e.text);
+      else onLeaveRef.current(e.type === "kicked" ? "kicked" : "lost");
+    });
+    void mesh.start();
+    return () => { off(); mesh.leave(); };
+  }, [mesh, flash]);
+
+  const subscribeChat = useCallback((cb: (m: ChatMessage) => void) => {
+    chatSubs.current.add(cb);
+    return () => { chatSubs.current.delete(cb); };
+  }, []);
+
+  const me: Person = useMemo(() => ({
+    id: join.peerId, name: join.name, seed: join.identity.startsWith("guest_") ? join.name : join.identity,
+    guest: join.identity.startsWith("guest_"), isLocal: true, role: snap.role, hand: snap.hand, mic: snap.mic,
+  }), [join, snap.role, snap.hand, snap.mic]);
+  const people: Person[] = useMemo(() => [me, ...snap.peers.map(toPerson)], [me, snap.peers]);
+
+  // Kutucuklar ve ses elemanları için akışlar
+  const streams = new Map<string, { stream: MediaStream | null; cam: boolean; mirror: boolean }>();
+  const cameraTiles: TileItem[] = [];
+  const screenTiles: TileItem[] = [];
+  cameraTiles.push({ key: `${me.id}:cam`, person: me, screen: false, speaking: snap.localSpeaking });
+  streams.set(`${me.id}:cam`, { stream: snap.localCam, cam: snap.cam, mirror: true });
+  if (snap.localScreen) {
+    screenTiles.push({ key: `${me.id}:screen`, person: me, screen: true, speaking: false });
+    streams.set(`${me.id}:screen`, { stream: snap.localScreen, cam: true, mirror: false });
+  }
+  for (const p of snap.peers) {
+    const person = toPerson(p);
+    cameraTiles.push({ key: `${p.id}:cam`, person, screen: false, speaking: p.speaking });
+    streams.set(`${p.id}:cam`, { stream: p.camStream, cam: !!p.state.cam, mirror: false });
+    if (p.screenStream) {
+      screenTiles.push({ key: `${p.id}:screen`, person, screen: true, speaking: false });
+      streams.set(`${p.id}:screen`, { stream: p.screenStream, cam: true, mirror: false });
+    }
+  }
+
+  const model: CallModel = {
+    status: snap.status,
+    token: join.token,
+    myIdentity: join.identity,
+    canSpeak: snap.role !== "listener",
+    mic: snap.mic, cam: snap.cam, screen: snap.screen, hand: snap.hand,
+    people, cameraTiles, screenTiles,
+    renderTile: (t, size) => {
+      const s = streams.get(t.key);
+      return <StreamTile item={t} stream={s?.stream ?? null} camOn={!!s?.cam} mirror={!!s?.mirror} size={size} />;
+    },
+    toggleMic: () => void mesh.toggleMic(),
+    toggleCam: () => void mesh.toggleCam(),
+    toggleScreen: () => void mesh.toggleScreen(),
+    setHand: (v) => mesh.setHand(v),
+    leave: () => { mesh.leave(); onLeave("left"); },
+    subscribeChat,
+  };
+
+  return (
+    <div className="h-screen">
+      <CallUI room={room} role={join.role} model={model} toast={toast} flash={flash} />
+      {/* Karşı tarafların sesi (görüntü kutucukları sessiz; ses buradan çalar) */}
+      {snap.peers.map((p) => <RemoteAudio key={p.id} stream={p.camStream} />)}
+      {snap.peers.filter((p) => p.screenStream?.getAudioTracks().length).map((p) => <RemoteAudio key={`${p.id}:screen`} stream={p.screenStream} />)}
+    </div>
+  );
+}
+
+function toPerson(p: RemotePeer): Person {
+  const guest = p.identity.startsWith("guest_");
+  return { id: p.id, name: p.name, seed: guest ? p.name : p.identity, guest, isLocal: false, role: p.role, hand: !!p.state.hand, mic: !!p.state.mic };
+}
+
+function RemoteAudio({ stream }: { stream: MediaStream | null }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.srcObject !== stream) el.srcObject = stream;
+    if (stream) void el.play().catch(() => {});
+  }, [stream]);
+  return <audio ref={ref} autoPlay />;
+}
+
+/** Kutucuk: görüntü varsa görüntü, yoksa baş harfler; konuşurken yankı halkası. */
+function StreamTile({ item, stream, camOn, mirror, size }: { item: TileItem; stream: MediaStream | null; camOn: boolean; mirror: boolean; size: "lg" | "sm" }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const { person: p, screen, speaking } = item;
+  const hasVideo = camOn && !!stream?.getVideoTracks().some((t) => t.readyState === "live");
+  useEffect(() => {
+    const el = ref.current;
+    if (el && el.srcObject !== stream) el.srcObject = stream;
+  }, [stream, hasVideo]);
+  const name = p.name || "Katılımcı";
+  const label = screen ? `${name} sunuyor` : p.isLocal ? `${name} (Sen)` : name;
+
+  return (
+    <div
+      data-participant={p.id}
+      data-speaking={speaking && !screen ? "true" : undefined}
+      className={`relative flex h-full w-full items-center justify-center overflow-hidden rounded-2xl bg-surface-2 ${speaking && !screen ? "speaking" : ""}`}
+    >
+      <video
+        ref={ref} autoPlay playsInline muted
+        className={`absolute inset-0 h-full w-full ${screen ? "bg-black object-contain" : "object-cover"} ${mirror ? "-scale-x-100" : ""} ${hasVideo ? "" : "invisible"}`}
+      />
+      {!hasVideo && <Avatar name={name} seed={p.seed} size={size === "lg" ? 88 : 44} />}
+      <div className="absolute bottom-2 left-2 flex max-w-[85%] items-center gap-1.5 rounded-lg bg-black/50 px-2 py-1 text-xs text-white backdrop-blur">
+        {!screen && !p.mic && <MicOff size={12} className="shrink-0 text-danger" aria-label="Mikrofonu kapalı" />}
+        <span className="truncate">{label}</span>
+      </div>
+      {p.hand && !screen && (
+        <div className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-warning px-2 py-1 text-xs font-medium text-black">
+          <Hand size={12} /> Söz istiyor
+        </div>
+      )}
+    </div>
+  );
+}

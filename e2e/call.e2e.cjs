@@ -18,8 +18,8 @@ const remoteVideoPlays = (page) =>
   // Oda sahibi
   const host = await (await b.newContext(opts)).newPage();
   await host.goto(BASE + "/kayit");
-  await host.fill("input[name=name]", "Emre Metin"); await host.fill("input[name=username]", "emre2");
-  await host.fill("input[name=email]", "emre2@example.com"); await host.fill("input[name=password]", "gizlisifre123");
+  await host.fill("input[name=name]", "Emre Metin"); await host.fill("input[name=username]", "e" + Date.now().toString(36));
+  await host.fill("input[name=email]", "e" + Date.now().toString(36) + "@example.com"); await host.fill("input[name=password]", "gizlisifre123");
   await host.click("button:has-text('Kayıt ol')"); await host.waitForURL(BASE + "/");
   await host.click("button:has-text('Yeni görüşme')"); await host.click("text=Kalıcı oda oluştur");
   await host.fill("input[name=name]", "Proje Toplantısı"); await host.click("button:has-text('Oluştur')");

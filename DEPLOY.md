@@ -22,6 +22,15 @@ Bu yolda bilinen sınır: mesaj hız sınırı her sunucu örneğinin belleğind
 
 ---
 
+## LiveKit olmadan (yalnızca Next.js)
+
+`LIVEKIT_*` değişkenleri **tanımlı değilse** Yankı otomatik olarak **sunucusuz moda** geçer: tarayıcılar birbirine doğrudan (WebRTC) bağlanır, ses ve görüntü sunucudan geçmez. Bağlantı kurmak için gereken kısa mesajlar Next.js'teki `/api/rooms/[kod]/sync` uç noktası ve veritabanı üzerinden gider. Ek hesap veya anahtar gerekmez.
+
+- Görüşme, sohbet, el kaldırma, ekran paylaşımı, kilit/bekleme odası, susturma/çıkarma ve sahne çalışır.
+- Herkes herkese ayrı görüntü gönderir: **4–6 kişiye kadar** rahattır. Daha kalabalık odalar ve büyük sahneler için LiveKit anahtarlarını ekleyin; uygulama kendiliğinden LiveKit'e geçer.
+- Bazı şirket ve mobil ağlarda doğrudan bağlantı kurulamaz. Bunun için bir TURN sunucusu tanımlanabilir: `TURN_URL` (virgülle birden fazla), `TURN_USERNAME`, `TURN_CREDENTIAL`.
+- Her katılımcı görüşme süresince birkaç saniyede bir sunucuya küçük bir istek atar (Vercel ve Neon ücretsiz kotalarından harcar).
+
 ## Kendi sunucunuzda (VPS + Docker)
 
 ## Sizin yapmanız gerekenler (kısa liste)

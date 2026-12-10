@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { getJoinRequest, getRoomByCode } from "@/lib/rooms";
 import { createToken, livekitUrl, type Role } from "@/lib/livekit";
+import { createPeer, iceServers, mediaMode } from "@/lib/p2p";
 
 /**
  * Odaya katılım anahtarı üretir.
@@ -40,6 +41,11 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/to
   }
 
   const role: Role = isOwner ? "owner" : room.kind === "stage" ? "listener" : "speaker";
+  if (mediaMode() === "p2p") {
+    // Sunucusuz görüşme: tarayıcılar birbirine doğrudan bağlanır, bu sunucu yalnızca tanıştırır.
+    const p = await createPeer({ roomId: room.id, identity, name, role });
+    return NextResponse.json({ mode: "p2p", token: p.token, peerId: p.peerId, cursor: p.cursor, iceServers: iceServers(), identity, name, role });
+  }
   const token = await createToken({ roomName: room.code, identity, name, role, guest: !session });
-  return NextResponse.json({ token, url: livekitUrl(), identity, role });
+  return NextResponse.json({ mode: "livekit", token, url: livekitUrl(), identity, name, role });
 }
