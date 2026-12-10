@@ -297,7 +297,7 @@ function DmView({ dmId, me, onMenu, ringing, onChanged }: { dmId: string; me: Me
       </header>
       {inCall && <div className="relative h-[48%] min-h-64 shrink-0 border-b border-border" data-voice-stage={dmId} />}
       <div className="min-h-0 flex-1">
-        <TextChannel base={`/api/dms/${dmId}/messages`} title={`@${o.name}`} placeholder={`@${o.name} kişisine mesaj gönder`} me={me}
+        <TextChannel canPin base={`/api/dms/${dmId}/messages`} title={`@${o.name}`} placeholder={`@${o.name} kişisine mesaj gönder`} me={me}
           welcome={o.name} sub={`@${o.username ?? o.name} ile özel mesajlarının başlangıcı.`}
           icon={<Avatar name={o.name} seed={o.id} src={o.image} size={72} />} />
       </div>

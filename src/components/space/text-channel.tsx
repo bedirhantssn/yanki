@@ -1,7 +1,9 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { Hash, Loader2, Pencil, SendHorizontal, SmilePlus, Trash2 } from "lucide-react";
+import { Hash, Loader2, Pencil, Pin, PinOff, Reply, Search, SendHorizontal, Smile, SmilePlus, Trash2, X } from "lucide-react";
+import { Markdown, plain } from "../chat/markdown";
+import { EmojiPicker, rememberEmoji } from "../chat/emoji-picker";
 import { Avatar } from "../avatar";
 import { timeOf } from "../meeting/ui";
 import type { Me } from "../profile-dialog";
@@ -10,12 +12,15 @@ import { useUserMenu } from "../user-context-menu";
 
 const POLL_MS = 2500;
 const GROUP_MS = 5 * 60_000; // aynı kişinin 5 dk içindeki mesajları tek blokta
-const QUICK = ["👍", "😂", "❤️", "🔥", "😮", "😢"];
+const QUICK = ["👍", "😂", "❤️"];
+const TYPING_EVERY = 3000; // "yazıyor" bildirimini en fazla 3 sn'de bir gönder
 
 type Msg = {
   id: string; identity: string; name: string; text: string; ts: number;
   editedAt: number | null; deleted: boolean; updatedAt: number;
   reactions: { emoji: string; count: number; me: boolean }[];
+  replyTo: { id: string; identity: string; name: string; text: string; deleted: boolean } | null;
+  pinned: boolean;
 };
 
 /**
@@ -23,8 +28,8 @@ type Msg = {
  * base: mesaj API'si; title: yazma kutusundaki ad ("#genel" ya da "@Ayşe").
  * canModerate: başkalarının mesajlarını silebilir ("Mesajları yönet").
  */
-export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, canModerate = false }: {
-  base: string; title: string; welcome: string; sub: string; me: Me; icon?: React.ReactNode; placeholder?: string; canModerate?: boolean;
+export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, canModerate = false, canPin = canModerate }: {
+  base: string; title: string; welcome: string; sub: string; me: Me; icon?: React.ReactNode; placeholder?: string; canModerate?: boolean; canPin?: boolean;
 }) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,7 +37,13 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [picker, setPicker] = useState<string | null>(null);
+  const [picker, setPicker] = useState<string | null>(null); // tam emoji seçicisi açık mesaj ("composer": yazma kutusu)
+  const [replying, setReplying] = useState<Msg | null>(null);
+  const [typers, setTypers] = useState<{ id: string; name: string }[]>([]);
+  const [panel, setPanel] = useState<"pins" | "search" | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const lastTyping = useRef(0);
+  const input = useRef<HTMLTextAreaElement>(null);
   const [lastRead, setLastRead] = useState<number | null>(null); // "YENİ" çizgisi için (açılıştaki okunma zamanı)
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true); // en alttaysak yeni mesajda aşağı kay
@@ -64,7 +75,7 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
     if (loading) return;
     const t = setInterval(async () => {
       const r = await fetch(`${base}?since=${since.current}`).catch(() => null);
-      if (r?.ok) merge((await r.json()).messages);
+      if (r?.ok) { const d = await r.json(); merge(d.messages); setTypers(d.typing ?? []); }
     }, POLL_MS);
     return () => clearInterval(t);
   }, [base, loading, merge]);
@@ -88,12 +99,40 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
   const send = async () => {
     const text = draft.trim();
     if (!text) return;
-    setDraft(""); setError(null);
-    stick.current = true;
-    const r = await fetch(base, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) }).catch(() => null);
+    const reply = replying;
+    setDraft(""); setError(null); setReplying(null);
+    stick.current = true; lastTyping.current = 0;
+    const r = await fetch(base, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, replyTo: reply?.id }) }).catch(() => null);
     const d = await r?.json().catch(() => ({}));
     if (r?.ok) merge([d.message]);
-    else { setDraft(text); setError(d?.error ?? "Mesaj gönderilemedi"); }
+    else { setDraft(text); setReplying(reply); setError(d?.error ?? "Mesaj gönderilemedi"); }
+  };
+
+  // Yazarken diğerlerine "yazıyor…" göster
+  const onDraft = (v: string) => {
+    setDraft(v);
+    if (v.trim() && Date.now() - lastTyping.current > TYPING_EVERY) {
+      lastTyping.current = Date.now();
+      void fetch(base, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ typing: true }) }).catch(() => {});
+    }
+  };
+
+  const insertEmoji = (e: string) => {
+    const el = input.current;
+    const at = el?.selectionStart ?? draft.length;
+    setDraft(draft.slice(0, at) + e + draft.slice(el?.selectionEnd ?? at));
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(at + e.length, at + e.length); });
+  };
+
+  const startReply = (m: Msg) => { setReplying(m); setEditing(null); requestAnimationFrame(() => input.current?.focus()); };
+
+  /** Mesaja git (yanıt önizlemesine, sabitlenenlere ya da arama sonucuna tıklayınca). */
+  const jump = (id: string) => {
+    const el = listRef.current?.querySelector(`[data-id="${id}"]`);
+    if (!el) { setError("Mesaj bu sayfada değil; “Daha eski mesajlar” düğmesine basıp tekrar dene"); return; }
+    stick.current = false;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    setFlash(id); setTimeout(() => setFlash((f) => (f === id ? null : f)), 1600);
   };
 
   const act = async (url: string, method: string, body?: unknown) => {
@@ -104,10 +143,18 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
     const u = await fetch(`${base}?since=${since.current}`).catch(() => null);
     if (u?.ok) merge((await u.json()).messages);
   };
-  const react = (id: string, emoji: string) => { setPicker(null); void act(`/api/messages/${id}/reactions`, "POST", { emoji }); };
+  const react = (id: string, emoji: string) => { setPicker(null); rememberEmoji(emoji); void act(`/api/messages/${id}/reactions`, "POST", { emoji }); };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
+      {/* Kanal araçları: sabitlenenler ve arama */}
+      <div className="absolute right-4 top-2 z-20 flex items-center gap-1 rounded-xl border border-border bg-[#11142a]/90 p-1 shadow-lg backdrop-blur">
+        <button onClick={() => setPanel(panel === "pins" ? null : "pins")} aria-pressed={panel === "pins"} aria-label="Sabitlenmiş mesajlar" title="Sabitlenmiş mesajlar"
+          className={`rounded-lg p-1.5 ${panel === "pins" ? "bg-surface-3 text-text" : "text-muted hover:text-text"}`}><Pin size={16} /></button>
+        <button onClick={() => setPanel(panel === "search" ? null : "search")} aria-pressed={panel === "search"} aria-label="Bu sohbette ara" title="Bu sohbette ara"
+          className={`rounded-lg p-1.5 ${panel === "search" ? "bg-surface-3 text-text" : "text-muted hover:text-text"}`}><Search size={16} /></button>
+      </div>
+      {panel && <SidePanel kind={panel} base={base} me={me} onClose={() => setPanel(null)} onJump={(id) => { jump(id); }} />}
       <div
         ref={listRef}
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}
@@ -135,7 +182,8 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
                 && !messages.slice(0, i).some((x) => x.identity !== me.id && x.ts > lastRead);
               const head = !prev || newDay || firstNew || prev.identity !== m.identity || m.ts - prev.ts > GROUP_MS;
               const mine = m.identity === me.id;
-              const mentioned = !!me.username && new RegExp(`(^|\\s)@${me.username.replace(/[.]/g, "\\.")}(?![\\w.])`, "i").test(m.text);
+              const mentioned = (!!me.username && new RegExp(`(^|\\s)@${me.username.replace(/[.]/g, "\\.")}(?![\\w.])`, "i").test(m.text))
+                || (!!m.replyTo && m.replyTo.identity === me.id && !mine);
               return (
                 <Fragment key={m.id}>
                 {(newDay || firstNew) && (
@@ -146,26 +194,30 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
                     {firstNew && <span className="ml-1 shrink-0 rounded-md bg-danger px-1.5 text-[10px] font-bold text-white">YENİ</span>}
                   </div>
                 )}
-                <div className={`group relative flex gap-3 rounded-lg px-2 py-0.5 ${mentioned ? "border-l-2 border-warning bg-warning/10 hover:bg-warning/15" : "hover:bg-surface/50"} ${head && !newDay && !firstNew ? "mt-4" : ""}`} data-message={m.text} data-mention={mentioned ? "true" : undefined}
+                <div className={`group relative rounded-lg px-2 py-0.5 transition-colors ${flash === m.id ? "bg-primary/20" : mentioned ? "border-l-2 border-warning bg-warning/10 hover:bg-warning/15" : replying?.id === m.id ? "bg-primary/10" : "hover:bg-surface/50"} ${(head || m.replyTo) && !newDay && !firstNew ? "mt-4" : ""}`}
+                  data-message={m.text} data-id={m.id} data-mention={mentioned ? "true" : undefined} data-pinned={m.pinned ? "true" : undefined}
                   onContextMenu={(e) => { if (!editing) openMenu(e, m.identity, m.name); }}>
-                  {head
+                  {m.replyTo && <ReplyLine r={m.replyTo} onJump={() => jump(m.replyTo!.id)} />}
+                  <div className="flex gap-3">
+                  {head || m.replyTo
                     ? <Avatar name={m.name} seed={m.identity} size={40} className="mt-0.5" />
                     : <span className="w-10 shrink-0 pt-1 text-right text-[10px] text-muted opacity-0 group-hover:opacity-100">{new Date(m.ts).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}</span>}
                   <div className="min-w-0 flex-1">
-                    {head && (
+                    {(head || m.replyTo) && (
                       <div className="flex items-baseline gap-2">
                         <Name id={m.identity} name={m.name} className="font-semibold" />
                         <span className="text-xs text-muted">{timeOf(m.ts)}</span>
+                        {m.pinned && <Pin size={11} className="self-center text-muted" aria-label="Sabitlendi" />}
                       </div>
                     )}
                     {editing === m.id ? (
                       <EditBox initial={m.text} onCancel={() => setEditing(null)}
                         onSave={async (t) => { setEditing(null); if (t !== m.text) await act(`/api/messages/${m.id}`, "PATCH", { text: t }); }} />
                     ) : (
-                      <p className="whitespace-pre-wrap break-words">
-                        <RichText text={m.text} meUsername={me.username} />
+                      <div className="whitespace-pre-wrap break-words">
+                        <Markdown text={m.text} meUsername={me.username} />
                         {m.editedAt && <span className="ml-1 text-[10px] text-muted" title={new Date(m.editedAt).toLocaleString("tr-TR")}>(düzenlendi)</span>}
-                      </p>
+                      </div>
                     )}
                     {m.reactions.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
@@ -178,20 +230,21 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
                       </div>
                     )}
                   </div>
+                  </div>
                   {/* Üzerine gelince araç çubuğu */}
                   {editing !== m.id && (
-                    <div className={`absolute -top-3 right-2 z-10 items-center gap-0.5 rounded-lg border border-border bg-[#11142a] p-0.5 shadow-lg ${picker === m.id ? "flex" : "hidden group-hover:flex focus-within:flex"}`}>
-                      {picker === m.id
-                        ? QUICK.map((e) => <button key={e} onClick={() => react(m.id, e)} aria-label={`${e} tepkisi ver`} className="rounded-md px-1.5 py-1 text-base hover:bg-surface-3">{e}</button>)
-                        : <>
-                            <button onClick={() => react(m.id, "👍")} aria-label="👍 tepkisi ver" className="rounded-md px-1.5 py-1 text-sm hover:bg-surface-3">👍</button>
-                            <button onClick={() => setPicker(m.id)} aria-label="Tepki ekle" title="Tepki ekle" className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-text"><SmilePlus size={15} /></button>
-                          </>}
-                      {mine && picker !== m.id && <button onClick={() => setEditing(m.id)} aria-label="Mesajı düzenle" title="Düzenle" className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-text"><Pencil size={15} /></button>}
-                      {(mine || canModerate) && picker !== m.id && (
+                    <div className={`absolute -top-4 right-2 z-10 items-center gap-0.5 rounded-lg border border-border bg-[#11142a] p-0.5 shadow-lg ${picker === m.id ? "flex" : "hidden group-hover:flex focus-within:flex"}`}>
+                      {QUICK.map((e) => <button key={e} onClick={() => react(m.id, e)} aria-label={`${e} tepkisi ver`} className="rounded-md px-1.5 py-1 text-sm hover:bg-surface-3">{e}</button>)}
+                      <button onClick={() => setPicker(picker === m.id ? null : m.id)} aria-label="Tepki ekle" title="Tepki ekle" className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-text"><SmilePlus size={15} /></button>
+                      <button onClick={() => startReply(m)} aria-label="Yanıtla" title="Yanıtla" className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-text"><Reply size={15} /></button>
+                      {canPin && <button onClick={() => void act(`/api/messages/${m.id}/pin`, "POST")} aria-label={m.pinned ? "Sabitlemeyi kaldır" : "Mesajı sabitle"} title={m.pinned ? "Sabitlemeyi kaldır" : "Sabitle"}
+                        className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-text">{m.pinned ? <PinOff size={15} /> : <Pin size={15} />}</button>}
+                      {mine && <button onClick={() => setEditing(m.id)} aria-label="Mesajı düzenle" title="Düzenle" className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-text"><Pencil size={15} /></button>}
+                      {(mine || canModerate) && (
                         <button onClick={() => { if (confirm("Bu mesaj silinsin mi?")) void act(`/api/messages/${m.id}`, "DELETE"); }} aria-label="Mesajı sil" title="Sil"
                           className="rounded-md p-1.5 text-muted hover:bg-danger/15 hover:text-danger"><Trash2 size={15} /></button>
                       )}
+                      {picker === m.id && <EmojiPicker className="absolute right-0 top-9" onPick={(e) => react(m.id, e)} onClose={() => setPicker(null)} />}
                     </div>
                   )}
                 </div>
@@ -203,16 +256,105 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
       </div>
       <form onSubmit={(e) => { e.preventDefault(); void send(); }} className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {error && <p role="alert" className="mb-1 px-2 text-xs text-danger">{error}</p>}
-        <div className="glass-card flex items-end gap-2 rounded-2xl px-4 py-2 focus-within:border-primary/50">
+        {replying && (
+          <div className="flex items-center gap-2 rounded-t-2xl border border-b-0 border-border bg-surface-2/80 px-4 py-1.5 text-sm text-muted" data-replying>
+            <Reply size={14} /> <span className="min-w-0 truncate"><b className="text-text">{replying.name}</b> adlı kişiye yanıt veriliyor</span>
+            <button type="button" onClick={() => setReplying(null)} aria-label="Yanıtı iptal et" className="ml-auto rounded-full p-0.5 hover:text-text"><X size={15} /></button>
+          </div>
+        )}
+        <div className={`glass-card relative flex items-end gap-2 px-4 py-2 focus-within:border-primary/50 ${replying ? "rounded-b-2xl" : "rounded-2xl"}`}>
           <textarea
-            value={draft} onChange={(e) => setDraft(e.target.value)} rows={1} maxLength={2000}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
+            ref={input}
+            value={draft} onChange={(e) => onDraft(e.target.value)} rows={1} maxLength={2000}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); }
+              if (e.key === "Escape" && replying) setReplying(null);
+            }}
             placeholder={placeholder ?? `${title} kanalına mesaj gönder`} aria-label="Mesaj"
             className="max-h-40 flex-1 resize-none bg-transparent py-1.5 outline-none placeholder:text-muted [field-sizing:content]"
           />
+          <button type="button" onClick={() => setPicker(picker === "composer" ? null : "composer")} aria-label="Emoji ekle" title="Emoji"
+            className="mb-0.5 rounded-xl p-1.5 text-muted transition hover:text-warning"><Smile size={20} /></button>
+          {picker === "composer" && <EmojiPicker className="absolute bottom-14 right-0" onPick={(e) => { insertEmoji(e); setPicker(null); }} onClose={() => setPicker(null)} />}
           <button disabled={!draft.trim()} aria-label="Gönder" className="mb-0.5 rounded-xl p-1.5 text-primary transition hover:bg-primary/10 disabled:text-muted"><SendHorizontal size={20} /></button>
         </div>
+        <TypingLine typers={typers} />
       </form>
+    </div>
+  );
+}
+
+/** "Ayşe yazıyor…" satırı (yazma kutusunun altında; yer kaplamayı değiştirmez). */
+function TypingLine({ typers }: { typers: { id: string; name: string }[] }) {
+  const names = typers.map((t) => t.name);
+  const text = !names.length ? "" : names.length === 1 ? `${names[0]} yazıyor…` : names.length <= 3 ? `${names.slice(0, -1).join(", ")} ve ${names.at(-1)} yazıyor…` : "Birkaç kişi yazıyor…";
+  return (
+    <div className="flex h-5 items-center gap-1.5 px-2 text-xs text-muted" aria-live="polite" data-typing={names.length || undefined}>
+      {text && <><span className="flex gap-0.5">{[0, 1, 2].map((i) => <span key={i} className="h-1 w-1 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${i * 150}ms` }} />)}</span><b className="font-semibold text-text">{text}</b></>}
+    </div>
+  );
+}
+
+/** Yanıtlanan mesajın kısa önizlemesi (mesajın üstünde, kıvrık çizgiyle). */
+function ReplyLine({ r, onJump }: { r: Msg["replyTo"] & {}; onJump: () => void }) {
+  return (
+    <div className="relative ml-5 flex items-center gap-1.5 pl-8 text-[13px] text-muted" data-reply-to={r.id}>
+      <span className="absolute left-0 top-1/2 h-3 w-7 rounded-tl-lg border-l-2 border-t-2 border-border" aria-hidden />
+      {r.deleted ? <i>Orijinal mesaj silindi</i> : (
+        <button type="button" onClick={onJump} className="flex min-w-0 items-center gap-1.5 hover:text-text">
+          <Avatar name={r.name} seed={r.identity} size={16} deco={null} />
+          <Name id={r.identity} name={r.name} className="shrink-0 font-semibold" />
+          <span className="truncate">{plain(r.text) || "…"}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Sağdaki panel: sabitlenmiş mesajlar ya da bu sohbette arama. */
+function SidePanel({ kind, base, me, onClose, onJump }: { kind: "pins" | "search"; base: string; me: Me; onClose: () => void; onJump: (id: string) => void }) {
+  const [items, setItems] = useState<Msg[] | null>(null);
+  const [q, setQ] = useState("");
+  const [asked, setAsked] = useState("");
+  useEffect(() => {
+    if (kind !== "pins") return;
+    let off = false;
+    fetch(`${base}?pinned=1`).then((r) => r.json()).then((d) => { if (!off) setItems(d.messages); }).catch(() => {});
+    return () => { off = true; };
+  }, [kind, base]);
+  const search = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!q.trim()) return;
+    setItems(null); setAsked(q.trim());
+    const r = await fetch(`${base}?q=${encodeURIComponent(q.trim())}`);
+    setItems(r.ok ? (await r.json()).messages : []);
+  };
+  return (
+    <div role="dialog" aria-label={kind === "pins" ? "Sabitlenmiş mesajlar" : "Arama"} className="absolute right-4 top-14 z-30 flex max-h-[70%] w-[380px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-2xl border border-border bg-[#11142a] shadow-2xl">
+      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+        {kind === "pins" ? <><Pin size={16} /><b>Sabitlenmiş mesajlar</b></> : (
+          <form onSubmit={search} className="flex flex-1 items-center gap-2 rounded-xl bg-black/30 px-3">
+            <Search size={15} className="text-muted" />
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Mesajlarda ara" aria-label="Mesajlarda ara" className="w-full bg-transparent py-2 text-sm outline-none" />
+          </form>
+        )}
+        <button onClick={onClose} aria-label="Paneli kapat" className="ml-auto rounded-full p-1 text-muted hover:text-text"><X size={16} /></button>
+      </div>
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+        {kind === "search" && !asked ? <p className="p-4 text-center text-sm text-muted">Bir kelime yaz ve Enter tuşuna bas</p>
+          : items === null ? <div className="flex justify-center p-6 text-muted"><Loader2 className="animate-spin" /></div>
+          : !items.length ? <p className="p-4 text-center text-sm text-muted">{kind === "pins" ? "Henüz sabitlenmiş mesaj yok. Mesajın üstündeki 📌 ile sabitleyebilirsin." : `"${asked}" için sonuç yok`}</p>
+          : items.map((m) => (
+            <button key={m.id} onClick={() => { onJump(m.id); onClose(); }} className="block w-full rounded-xl border border-border bg-surface-2/50 p-3 text-left hover:border-primary/50" data-result={m.id}>
+              <div className="flex items-center gap-2">
+                <Avatar name={m.name} seed={m.identity} size={24} />
+                <Name id={m.identity} name={m.name} className="text-sm font-semibold" />
+                <span className="ml-auto text-[11px] text-muted">{new Date(m.ts).toLocaleDateString("tr-TR")}</span>
+              </div>
+              <div className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-sm"><Markdown text={m.text} meUsername={me.username} /></div>
+            </button>
+          ))}
+      </div>
     </div>
   );
 }
@@ -233,23 +375,3 @@ function EditBox({ initial, onSave, onCancel }: { initial: string; onSave: (t: s
   );
 }
 
-/** Mesaj metni: bağlantılar tıklanabilir (yeni sekmede), @bahsetmeler vurgulu. */
-function RichText({ text, meUsername }: { text: string; meUsername: string | null }) {
-  const parts = text.split(/(https?:\/\/[^\s<>"]+|@[A-Za-z0-9_.]{3,32})/g);
-  return (
-    <>
-      {parts.map((p, i) => {
-        if (/^https?:\/\//.test(p)) {
-          const clean = p.replace(/[),.!?]+$/, "");
-          const tail = p.slice(clean.length);
-          return <Fragment key={i}><a href={clean} target="_blank" rel="noopener noreferrer nofollow" className="text-cyan hover:underline">{clean}</a>{tail}</Fragment>;
-        }
-        if (/^@[A-Za-z0-9_.]{3,32}$/.test(p)) {
-          const me = !!meUsername && p.slice(1).toLowerCase() === meUsername.toLowerCase();
-          return <span key={i} className={`rounded px-0.5 font-medium ${me ? "bg-warning/25 text-warning" : "bg-primary/20 text-primary"}`}>{p}</span>;
-        }
-        return <Fragment key={i}>{p}</Fragment>;
-      })}
-    </>
-  );
-}

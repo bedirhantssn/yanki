@@ -93,6 +93,8 @@ export const roomMessage = pgTable("room_message", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
   editedAt: timestamp("edited_at"),
   deleted: boolean("deleted").notNull().default(false), // silinen mesaj iz olarak kalır ki herkesten kalksın
+  replyToId: text("reply_to_id"),               // yanıtlanan mesaj (silinse de iz kalır)
+  pinnedAt: timestamp("pinned_at"),             // sabitlenme zamanı (boşsa sabit değil)
 }, (t) => [index("room_message_room_time_idx").on(t.roomId, t.createdAt), index("room_message_room_upd_idx").on(t.roomId, t.updatedAt)]);
 
 // ── Sunucusuz görüşme (LiveKit yokken): tarayıcılar birbirine doğrudan (WebRTC) bağlanır.
@@ -247,6 +249,14 @@ export const reaction = pgTable("reaction", {
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   emoji: text("emoji").notNull(),
 }, (t) => [primaryKey({ columns: [t.messageId, t.userId, t.emoji] })]);
+
+/** "Yazıyor…" göstergesi: son birkaç saniyede yazanlar. */
+export const typing = pgTable("typing", {
+  roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  at: timestamp("at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.roomId, t.userId] })]);
 
 /** Kullanıcının bir yazı kanalını / DM'i en son ne zaman okuduğu (okunmamış işaretleri için). */
 export const readState = pgTable("read_state", {

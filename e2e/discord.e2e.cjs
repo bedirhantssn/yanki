@@ -90,7 +90,7 @@ async function register(b, opts, name) {
   await a.fill("textarea[aria-label='Mesajı düzenle']", "İlk mesaj (düzeltildi)"); await a.press("textarea[aria-label='Mesajı düzenle']", "Enter");
   ok(await wait(c, "[data-message='İlk mesaj (düzeltildi)'] >> text=(düzenlendi)", 12000), "Düzenleme karşı tarafa yansıdı, '(düzenlendi)' yazıyor");
   await c.hover("[data-message='İlk mesaj (düzeltildi)']"); await c.click("[data-message='İlk mesaj (düzeltildi)'] [aria-label='Tepki ekle']");
-  await c.click("[aria-label='🔥 tepkisi ver']");
+  await c.fill("[aria-label='Emoji ara']", "ateş"); await c.click("[role=dialog][aria-label='Emoji seç'] button[aria-label='ateş']");
   ok(await wait(a, "[data-message='İlk mesaj (düzeltildi)'] [data-reaction='🔥']", 12000), "Tepki (🔥) karşı tarafa yansıdı");
   ok(!(await c.locator("[data-message='Silinecek mesaj'] [aria-label='Mesajı sil']").count()), "Yetkisiz üye başkasının mesajını silemiyor (düğme yok)");
   a.once("dialog", (d) => d.accept());

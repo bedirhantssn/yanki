@@ -1,11 +1,12 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { has, PERM } from "./permissions";
 import { permsOf } from "./roles";
+import { rateLimited } from "./rate-limit";
 
-const { roomMessage: m, reaction, readState, channel, dm } = schema;
+const { roomMessage: m, reaction, readState, channel, dm, typing } = schema;
 
 export const QUICK_REACTIONS = ["👍", "😂", "❤️", "🔥", "😮", "😢"];
 const PAGE = 50;
@@ -14,6 +15,8 @@ export type Msg = {
   id: string; identity: string; name: string; text: string; ts: number;
   editedAt: number | null; deleted: boolean; updatedAt: number;
   reactions: { emoji: string; count: number; me: boolean }[];
+  replyTo: { id: string; identity: string; name: string; text: string; deleted: boolean } | null;
+  pinned: boolean;
 };
 
 async function withReactions(rows: (typeof m.$inferSelect)[], me: string): Promise<Msg[]> {
@@ -26,10 +29,16 @@ async function withReactions(rows: (typeof m.$inferSelect)[], me: string): Promi
     e.set(r.emoji, { count: cur.count + 1, me: cur.me || r.userId === me });
     by.set(r.messageId, e);
   }
+  // Yanıtlanan mesajların kısa özeti
+  const replyIds = [...new Set(rows.map((r) => r.replyToId).filter((x): x is string => !!x))];
+  const replied = replyIds.length ? await db.select({ id: m.id, identity: m.authorIdentity, name: m.authorName, text: m.content, deleted: m.deleted }).from(m).where(inArray(m.id, replyIds)) : [];
+  const rmap = new Map(replied.map((r) => [r.id, { ...r, text: r.deleted ? "" : r.text.slice(0, 200) }]));
   return rows.map((r) => ({
     id: r.id, identity: r.authorIdentity, name: r.authorName, text: r.deleted ? "" : r.content, ts: r.createdAt.getTime(),
     editedAt: r.editedAt?.getTime() ?? null, deleted: r.deleted, updatedAt: r.updatedAt.getTime(),
     reactions: [...(by.get(r.id) ?? new Map()).entries()].map(([emoji, v]) => ({ emoji, ...v })),
+    replyTo: r.replyToId ? rmap.get(r.replyToId) ?? { id: r.replyToId, identity: "", name: "", text: "", deleted: true } : null,
+    pinned: !!r.pinnedAt,
   }));
 }
 
@@ -56,9 +65,16 @@ export async function listMessages(roomId: string, me: string, opt: { since?: nu
   return { messages: await withReactions(rows.reverse(), me), more: rows.length === PAGE, lastRead };
 }
 
-export async function postMessage(roomId: string, u: { id: string; name: string }, text: string) {
+export async function postMessage(roomId: string, u: { id: string; name: string }, text: string, replyTo?: string | null) {
   const now = new Date();
-  const row = { id: randomUUID(), roomId, authorId: u.id, authorIdentity: u.id, authorName: u.name, content: text, createdAt: now, updatedAt: now };
+  // Yanıt yalnızca aynı odadaki bir mesaja olabilir
+  let replyToId: string | null = null;
+  if (replyTo) {
+    const [r] = await db.select({ id: m.id }).from(m).where(and(eq(m.id, replyTo), eq(m.roomId, roomId))).limit(1);
+    replyToId = r?.id ?? null;
+  }
+  const row = { id: randomUUID(), roomId, authorId: u.id, authorIdentity: u.id, authorName: u.name, content: text, createdAt: now, updatedAt: now, replyToId };
+  await db.delete(typing).where(and(eq(typing.roomId, roomId), eq(typing.userId, u.id)));
   await db.insert(m).values(row);
   await markRead(u.id, roomId);
   const [full] = await db.select().from(m).where(eq(m.id, row.id)).limit(1);
@@ -83,10 +99,10 @@ export async function messageAccess(id: string, me: string) {
     const p = await permsOf(c.spaceId, me);
     const member = p.owner || (await db.select().from(schema.spaceMember).where(and(eq(schema.spaceMember.spaceId, c.spaceId), eq(schema.spaceMember.userId, me))).limit(1)).length > 0;
     if (!member) return null;
-    return { msg, mine, canDelete: mine || has(p.perms, PERM.MANAGE_MESSAGES) };
+    return { msg, mine, canDelete: mine || has(p.perms, PERM.MANAGE_MESSAGES), canPin: has(p.perms, PERM.MANAGE_MESSAGES) };
   }
   const [d] = await db.select().from(dm).where(eq(dm.roomId, msg.roomId)).limit(1);
-  if (d && (d.userA === me || d.userB === me)) return { msg, mine, canDelete: mine };
+  if (d && (d.userA === me || d.userB === me)) return { msg, mine, canDelete: mine, canPin: true };
   return null;
 }
 
@@ -137,4 +153,58 @@ export async function unreadSpaces(me: string) {
     where c.kind = 'text' and msg.author_identity <> ${me} and msg.deleted = false
       and msg.created_at > coalesce(rs.last_read_at, sm.joined_at)`);
   return rows.rows.map((r) => r.space_id);
+}
+
+/** Sabitle / sabitlemeyi kaldır. Bir odada en fazla 50 sabit mesaj. */
+export async function togglePin(id: string, roomId: string, pinned: boolean) {
+  if (!pinned) {
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(m).where(and(eq(m.roomId, roomId), isNotNull(m.pinnedAt), eq(m.deleted, false)));
+    if (n >= 50) return false;
+  }
+  const now = new Date();
+  await db.update(m).set({ pinnedAt: pinned ? null : now, updatedAt: now }).where(eq(m.id, id));
+  return true;
+}
+
+export async function pinnedMessages(roomId: string, me: string) {
+  const rows = await db.select().from(m).where(and(eq(m.roomId, roomId), isNotNull(m.pinnedAt), eq(m.deleted, false))).orderBy(desc(m.pinnedAt)).limit(50);
+  return withReactions(rows, me);
+}
+
+/** Odada ara: metinde geçen (büyük/küçük harf duyarsız), en yeniden eskiye 25 sonuç. */
+export async function searchMessages(roomId: string, me: string, q: string) {
+  const term = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const rows = await db.select().from(m).where(and(eq(m.roomId, roomId), eq(m.deleted, false), ilike(m.content, term))).orderBy(desc(m.createdAt)).limit(25);
+  return withReactions(rows, me);
+}
+
+const TYPING_MS = 6000;
+export async function setTyping(roomId: string, u: { id: string; name: string }) {
+  await db.insert(typing).values({ roomId, userId: u.id, name: u.name, at: new Date() })
+    .onConflictDoUpdate({ target: [typing.roomId, typing.userId], set: { at: new Date(), name: u.name } });
+}
+export async function typingIn(roomId: string, me: string) {
+  const rows = await db.select({ id: typing.userId, name: typing.name }).from(typing)
+    .where(and(eq(typing.roomId, roomId), gt(typing.at, new Date(Date.now() - TYPING_MS))));
+  return rows.filter((r) => r.id !== me);
+}
+
+/** Mesaj uçlarının ortak GET'i: ?since (canlı akış + yazanlar), ?before, ?pinned=1, ?q=arama. */
+export async function messagesGet(roomId: string, me: string, url: string) {
+  const q = new URL(url).searchParams;
+  if (q.get("pinned")) return { messages: await pinnedMessages(roomId, me) };
+  const term = q.get("q")?.trim();
+  if (term) return { messages: await searchMessages(roomId, me, term.slice(0, 100)) };
+  const since = Number(q.get("since")) || null;
+  const res = await listMessages(roomId, me, { since, before: Number(q.get("before")) || null });
+  return since ? { ...res, typing: await typingIn(roomId, me) } : res;
+}
+
+/** Mesaj uçlarının ortak POST'u: { typing: true } ya da { text, replyTo }. */
+export async function messagesPost(roomId: string, u: { id: string; name: string }, body: { text?: unknown; replyTo?: unknown; typing?: unknown }) {
+  if (body.typing) { await setTyping(roomId, u); return { ok: true as const, typing: true as const }; }
+  const t = typeof body.text === "string" ? body.text.trim().slice(0, 2000) : "";
+  if (!t) return { error: "Boş mesaj", status: 400 } as const;
+  if (await rateLimited(`chat:${u.id}`, 8, 10)) return { error: "Çok hızlı mesaj gönderiyorsun", status: 429 } as const;
+  return { ok: true as const, message: await postMessage(roomId, u, t, typeof body.replyTo === "string" ? body.replyTo : null) };
 }

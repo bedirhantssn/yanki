@@ -113,6 +113,13 @@
       "when": 1796932051341,
       "tag": "0015_profil_temasi",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796932599777,
+      "tag": "0016_yanit_sabit_yaziyor",
+      "breakpoints": true
     }
   ]
 }
