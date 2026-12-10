@@ -7,6 +7,8 @@ import { CallUI, useToast, type CallModel, type Join, type LeaveReason, type Per
 import { Mesh, type RemotePeer } from "./mesh";
 import type { MeetingRoom } from "./meeting";
 import type { ChatMessage } from "@/lib/chat-types";
+import { registerCall, unregisterCall, useVoice } from "@/lib/voice-store";
+import { usePrefs } from "@/lib/prefs";
 
 type P2PJoin = Extract<Join, { mode: "p2p" }>;
 
@@ -32,6 +34,18 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
     void mesh.start();
     return () => { off(); mesh.leaveSoon(); };
   }, [mesh, flash]);
+
+  // Alt paneldeki düğmeler bu görüşmeyi kontrol edebilsin
+  useEffect(() => {
+    registerCall({
+      mic: snap.mic, cam: snap.cam, screen: snap.screen,
+      toggleMic: () => void mesh.toggleMic(), toggleCam: () => void mesh.toggleCam(), toggleScreen: () => void mesh.toggleScreen(),
+      leave: () => { mesh.leave(); onLeaveRef.current("left"); },
+    });
+  }, [mesh, snap.mic, snap.cam, snap.screen]);
+  useEffect(() => () => unregisterCall(), []);
+  const { deafened } = useVoice();
+  const { speakerId } = usePrefs();
 
   const subscribeChat = useCallback((cb: (m: ChatMessage) => void) => {
     chatSubs.current.add(cb);
@@ -98,8 +112,8 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
       )}
       <CallUI room={room} role={join.role} model={model} toast={toast} flash={flash} />
       {/* Karşı tarafların sesi (görüntü kutucukları sessiz; ses buradan çalar) */}
-      {snap.peers.map((p) => <RemoteAudio key={p.id} stream={p.camStream} />)}
-      {snap.peers.filter((p) => p.screenStream?.getAudioTracks().length).map((p) => <RemoteAudio key={`${p.id}:screen`} stream={p.screenStream} />)}
+      {snap.peers.map((p) => <RemoteAudio key={p.id} stream={p.camStream} muted={deafened} sinkId={speakerId} />)}
+      {snap.peers.filter((p) => p.screenStream?.getAudioTracks().length).map((p) => <RemoteAudio key={`${p.id}:screen`} stream={p.screenStream} muted={deafened} sinkId={speakerId} />)}
     </div>
   );
 }
@@ -111,15 +125,20 @@ function toPerson(p: RemotePeer): Person {
   return { id: p.id, name: p.name, seed: guest ? p.name : p.identity, guest, isLocal: false, role: p.role, hand: !!p.state.hand, mic: !!p.state.mic };
 }
 
-function RemoteAudio({ stream }: { stream: MediaStream | null }) {
+function RemoteAudio({ stream, muted, sinkId }: { stream: MediaStream | null; muted: boolean; sinkId?: string }) {
   const ref = useRef<HTMLAudioElement>(null);
+  // Seçilen hoparlör (destekleyen tarayıcılarda)
+  useEffect(() => {
+    const el = ref.current as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
+    if (el?.setSinkId && sinkId) void el.setSinkId(sinkId).catch(() => {});
+  }, [sinkId]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (el.srcObject !== stream) el.srcObject = stream;
     if (stream) void el.play().catch(() => {});
   }, [stream]);
-  return <audio ref={ref} autoPlay />;
+  return <audio ref={ref} autoPlay muted={muted} />;
 }
 
 /** Kutucuk: görüntü varsa görüntü, yoksa baş harfler; konuşurken ışıltı halkası. */

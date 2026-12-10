@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { audioConstraints, getPrefs, videoConstraints } from "@/lib/prefs";
 
 export type MediaError = "denied" | "notfound" | "inuse" | "unknown" | null;
 
@@ -30,9 +31,10 @@ export function useLocalMedia({ wantMic = true, wantCam = true, enabled = true }
       if (!enabled) return; // sahnede dinleyici: kamera/mikrofon izni isteme
       if (!navigator.mediaDevices?.getUserMedia) { setError("unknown"); return; }
       try {
+        const p = getPrefs();
         const s = await navigator.mediaDevices.getUserMedia({
-          audio: micId ? { deviceId: { exact: micId }, echoCancellation: true, noiseSuppression: true } : { echoCancellation: true, noiseSuppression: true },
-          video: camId ? { deviceId: { exact: camId }, width: 1280, height: 720 } : { width: 1280, height: 720 },
+          audio: micId ? { ...audioConstraints(p), deviceId: { exact: micId } } : audioConstraints(p),
+          video: camId ? { ...videoConstraints(p), deviceId: { exact: camId } } : videoConstraints(p),
         });
         if (cancelled) { s.getTracks().forEach((t) => t.stop()); return; }
         stopAll();

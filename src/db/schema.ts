@@ -13,6 +13,9 @@ export const user = pgTable("user", {
   username: text("username").unique(),          // @kullanici_adi (username eklentisi)
   displayUsername: text("display_username"),
   status: text("status").notNull().default("online"), // online | idle | dnd | invisible
+  customStatus: text("custom_status"),          // "Kod yazıyorum 🚀" gibi
+  bio: text("bio"),                             // profil kartındaki "Hakkımda"
+  bannerColor: text("banner_color"),            // profil afişinin rengi (#rrggbb)
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

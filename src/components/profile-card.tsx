@@ -1,0 +1,103 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Loader2, X } from "lucide-react";
+import { Avatar } from "./avatar";
+import { Portal } from "./portal";
+
+export type Presence = "online" | "idle" | "dnd" | "invisible" | "offline";
+export const presenceLabel: Record<Presence, string> = {
+  online: "Çevrimiçi", idle: "Boşta", dnd: "Rahatsız Etmeyin", invisible: "Görünmez", offline: "Çevrimdışı",
+};
+
+/** Avatarın köşesindeki durum noktası. */
+export function StatusDot({ presence, size = 12, ring = "#11142a" }: { presence: Presence; size?: number; ring?: string }) {
+  const style = { width: size, height: size, borderColor: ring };
+  if (presence === "idle") {
+    // Boşta: hilal ay
+    return <span className="block rounded-full border-2 bg-warning" style={{ ...style, maskImage: "radial-gradient(circle at 30% 30%, transparent 35%, #000 36%)" }} aria-label="Boşta" />;
+  }
+  if (presence === "dnd") {
+    return <span className="relative block rounded-full border-2 bg-danger" style={style} aria-label="Rahatsız Etmeyin"><span className="absolute inset-x-[22%] top-1/2 h-[18%] -translate-y-1/2 rounded bg-[#11142a]" /></span>;
+  }
+  const color = presence === "online" ? "bg-success" : "bg-muted";
+  return <span className={`block rounded-full border-2 ${color}`} style={style} aria-label={presenceLabel[presence]} />;
+}
+
+export function AvatarWithStatus({ name, seed, size, presence, ring }: { name: string; seed: string; size: number; presence: Presence; ring?: string }) {
+  return (
+    <span className="relative inline-block shrink-0">
+      <Avatar name={name} seed={seed} size={size} />
+      <span className="absolute -bottom-0.5 -right-0.5"><StatusDot presence={presence} size={Math.max(10, Math.round(size * 0.32))} ring={ring} /></span>
+    </span>
+  );
+}
+
+export type Profile = {
+  id: string; name: string; username: string | null; status: Presence; customStatus: string | null;
+  bio: string | null; bannerColor: string | null; createdAt: number;
+};
+
+/** Profil kartı (ayarlardaki önizleme ve üyeye tıklayınca açılan pencere aynı kartı kullanır). */
+export function ProfileCard({ p }: { p: Profile }) {
+  const banner = p.bannerColor
+    ? { background: `linear-gradient(135deg, ${p.bannerColor}, color-mix(in srgb, ${p.bannerColor} 55%, #05060f))` }
+    : undefined;
+  return (
+    <div className="glass-card w-full overflow-hidden rounded-3xl" data-profile={p.name}>
+      <div className={`h-24 ${banner ? "" : "brand-gradient"}`} style={banner} />
+      <div className="px-5 pb-5">
+        <div className="-mt-11 mb-3">
+          <span className="inline-block rounded-full border-[6px] border-[#11142a]">
+            <AvatarWithStatus name={p.name} seed={p.id} size={80} presence={p.status} />
+          </span>
+        </div>
+        <h3 className="text-xl font-bold tracking-tight">{p.name}</h3>
+        {p.username && <p className="text-sm text-muted">@{p.username}</p>}
+        {p.customStatus && <p className="mt-2 rounded-xl bg-surface-2 px-3 py-2 text-sm">{p.customStatus}</p>}
+        <div className="mt-4 space-y-3 rounded-2xl bg-black/20 p-4 text-sm">
+          {p.bio && (
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Hakkımda</div>
+              <p className="mt-1 whitespace-pre-wrap break-words">{p.bio}</p>
+            </div>
+          )}
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">TopXCosmun üyeliği</div>
+            <p className="mt-1">{new Date(p.createdAt).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Bir kişinin profilini sunucudan alıp pencerede gösterir. */
+export function ProfileModal({ userId, onClose }: { userId: string; onClose: () => void }) {
+  const [p, setP] = useState<Profile | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let off = false;
+    fetch(`/api/users/${userId}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => { if (!off) setP(d); }).catch(() => { if (!off) setError(true); });
+    return () => { off = true; };
+  }, [userId]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  return (
+    <Portal>
+    <div role="dialog" aria-modal="true" aria-label="Profil" className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4 backdrop-blur-md" onClick={onClose}>
+      <div className="relative w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+        <button onClick={onClose} aria-label="Kapat" className="absolute right-3 top-3 z-10 rounded-full bg-black/40 p-1.5 text-white hover:bg-black/60"><X size={16} /></button>
+        {p ? <ProfileCard p={p} /> : (
+          <div className="glass-card flex h-60 items-center justify-center rounded-3xl text-muted">
+            {error ? "Profil açılamadı" : <Loader2 className="animate-spin" />}
+          </div>
+        )}
+      </div>
+    </div>
+    </Portal>
+  );
+}

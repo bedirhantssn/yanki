@@ -10,6 +10,7 @@ import type { Me } from "../profile-dialog";
 import { VideoTile } from "./video-tile";
 import { CircleBtn } from "./ui";
 import { useAudioLevel, useLocalMedia, type MediaError } from "./use-local-media";
+import { getVoice } from "@/lib/voice-store";
 import type { Join, LeaveReason } from "./call";
 
 // Görüşme ekranı yalnızca "Katıl"a basınca yüklenir; ilk sayfa hafif kalır.
@@ -32,7 +33,8 @@ export function Meeting({ room, me, embedded = false, onExit, onPhase }: {
 }) {
   // Sahnede yalnızca oda sahibi konuşmacı olarak başlar; diğerleri dinleyici.
   const listener = room.kind === "stage" && !room.isOwner;
-  const media = useLocalMedia({ enabled: !listener });
+  // Alt panelden "susturulmuş" girildiyse mikrofon kapalı başlar
+  const media = useLocalMedia({ enabled: !listener, wantMic: !getVoice().selfMute });
   const [phase, setPhase] = useState<Phase>({ at: "prejoin" });
   const [guestName, setGuestName] = useState<string | null>(null);
   const storedGuest = useSyncExternalStore(() => () => {}, () => localStorage.getItem(GUEST_KEY) ?? "", () => "");
@@ -62,7 +64,7 @@ export function Meeting({ room, me, embedded = false, onExit, onPhase }: {
     if (!me) localStorage.setItem(GUEST_KEY, name.trim());
     const j: Join = {
       ...data,
-      mic: !listener && media.micOn && media.hasAudio,
+      mic: !listener && media.micOn && media.hasAudio && !getVoice().deafened,
       cam: !listener && media.camOn && media.hasVideo,
       micId: media.stream?.getAudioTracks()[0]?.getSettings().deviceId,
       camId: media.stream?.getVideoTracks()[0]?.getSettings().deviceId,

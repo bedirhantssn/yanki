@@ -4,18 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LogOut, Moon, Sun, UserRound } from "lucide-react";
 import { Avatar } from "./avatar";
-import { ProfileDialog, type Me } from "./profile-dialog";
+import type { Me } from "./profile-dialog";
+import { SettingsModal } from "./settings/settings-modal";
 import { signOut } from "@/lib/auth-client";
+import { setPrefs, usePrefs } from "@/lib/prefs";
 
 export function ThemeToggle() {
-  const [light, setLight] = useState(false);
+  const light = usePrefs().theme === "light";
   return (
     <button
-      onClick={() => {
-        const next = !light;
-        setLight(next);
-        document.documentElement.dataset.theme = next ? "light" : "dark";
-      }}
+      onClick={() => setPrefs({ theme: light ? "dark" : "light" })}
       title={light ? "Koyu tema" : "Açık tema"}
       aria-label="Temayı değiştir"
       className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
@@ -59,7 +57,7 @@ export function UserMenu({ me: initial, next = "/" }: { me: Me | null; next?: st
               <div className="truncate text-xs text-muted">{me.username ? `@${me.username}` : me.email}</div>
             </div>
           </div>
-          <MenuItem onClick={() => { setOpen(false); setProfile(true); }}><UserRound size={16} /> Profil</MenuItem>
+          <MenuItem onClick={() => { setOpen(false); setProfile(true); }}><UserRound size={16} /> Profil ve ayarlar</MenuItem>
           <MenuItem
             onClick={async () => {
               await signOut();
@@ -72,7 +70,7 @@ export function UserMenu({ me: initial, next = "/" }: { me: Me | null; next?: st
           </MenuItem>
         </div>
       )}
-      {profile && <ProfileDialog me={me} onClose={() => setProfile(false)} onSaved={setMe} />}
+      {profile && <SettingsModal me={me} onClose={() => setProfile(false)} onSaved={setMe} />}
     </div>
   );
 }

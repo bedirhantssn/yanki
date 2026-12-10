@@ -43,6 +43,13 @@
       "when": 1796923980051,
       "tag": "0005_evrenler",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796925401711,
+      "tag": "0006_profil",
+      "breakpoints": true
     }
   ]
 }

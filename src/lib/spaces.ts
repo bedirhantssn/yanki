@@ -118,7 +118,7 @@ export async function spaceState(spaceId: string, meId: string) {
 
   const [channels, members] = await Promise.all([
     listChannels(spaceId),
-    db.select({ id: user.id, name: user.name, image: user.image, role: spaceMember.role, lastSeenAt: spaceMember.lastSeenAt })
+    db.select({ id: user.id, name: user.name, image: user.image, role: spaceMember.role, lastSeenAt: spaceMember.lastSeenAt, status: user.status, customStatus: user.customStatus })
       .from(spaceMember).innerJoin(user, eq(user.id, spaceMember.userId))
       .where(eq(spaceMember.spaceId, spaceId))
       .orderBy(desc(spaceMember.lastSeenAt)).limit(500),
@@ -127,7 +127,14 @@ export async function spaceState(spaceId: string, meId: string) {
   const voice = await voiceOccupants(spaceId, channels.filter((c) => c.kind !== "text").map((c) => c.roomCode));
   return {
     channels,
-    members: members.map((m) => ({ id: m.id, name: m.name, image: m.image, role: m.role, online: now - m.lastSeenAt.getTime() < ONLINE_MS || m.id === meId })),
+    members: members.map((m) => {
+      const me = m.id === meId;
+      // Görünmez: başkalarına çevrimdışı. Kendine gerçek durumunu gösteririz.
+      const online = me || (m.status !== "invisible" && now - m.lastSeenAt.getTime() < ONLINE_MS);
+      type P = "online" | "idle" | "dnd" | "invisible" | "offline";
+      const presence: P = !online ? "offline" : m.status === "invisible" ? (me ? "invisible" : "offline") : (m.status as P);
+      return { id: m.id, name: m.name, image: m.image, role: m.role, online: presence !== "offline", presence, customStatus: m.customStatus };
+    }),
     voice, // oda kodu → içerideki kişiler
   };
 }

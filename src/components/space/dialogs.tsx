@@ -1,14 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { planetStyle } from "@/lib/planet";
 
 export { planetStyle };
 import { X } from "lucide-react";
+import { Portal } from "../portal";
 
 export function Modal({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
   return (
+    <Portal>
     <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 backdrop-blur-md" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="glass-card w-full max-w-md rounded-3xl p-6">
         <div className="mb-4 flex items-start justify-between">
@@ -21,6 +28,7 @@ export function Modal({ title, subtitle, onClose, children }: { title: string; s
         {children}
       </div>
     </div>
+    </Portal>
   );
 }
 
@@ -38,7 +46,7 @@ export function CreateSpaceDialog({ onClose }: { onClose: () => void }) {
           setBusy(true); setError(null);
           const r = await fetch("/api/spaces", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) });
           const d = await r.json().catch(() => ({}));
-          if (r.ok) { router.push(`/e/${d.id}`); router.refresh(); }
+          if (r.ok) { onClose(); router.push(`/e/${d.id}`); router.refresh(); }
           else { setBusy(false); setError(d.error ?? "Oluşturulamadı"); }
         }}
       >
@@ -69,7 +77,7 @@ export function JoinSpaceDialog({ onClose }: { onClose: () => void }) {
   const code = value.trim().split(/[/?#]/).filter(Boolean).pop() ?? "";
   return (
     <Modal title="Bir Evren'e katıl" subtitle="Sana gönderilen davet bağlantısını yapıştır." onClose={onClose}>
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (code) router.push(`/davet/${encodeURIComponent(code)}`); }}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (code) { onClose(); router.push(`/davet/${encodeURIComponent(code)}`); } }}>
         <input value={value} onChange={(e) => setValue(e.target.value)} autoFocus placeholder="https://…/davet/Ab3dEf7h" aria-label="Davet bağlantısı"
           className="w-full rounded-xl border border-border bg-surface-2/60 px-3 py-2.5 outline-none focus:border-primary focus:ring-2 focus:ring-primary/30" />
         <div className="flex justify-end gap-2">

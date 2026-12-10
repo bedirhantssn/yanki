@@ -5,18 +5,19 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   Hash, Volume2, Radio, Plus, ChevronDown, UserPlus, Trash2, LogOut, Users, Menu, X, MicOff, MonitorUp, Video,
-  PhoneOff, Compass, Check, Link2, RefreshCw, Settings2,
+  Compass, Check, Link2, RefreshCw, Settings2,
 } from "lucide-react";
 import { LogoMark } from "../logo";
 import { Avatar } from "../avatar";
-import { UserMenu } from "../user-menu";
 import type { Me } from "../profile-dialog";
 import { Meeting, type MeetingRoom } from "../meeting/meeting";
 import { TextChannel } from "./text-channel";
+import { UserPanel, VoicePanel } from "./user-panel";
+import { AvatarWithStatus, ProfileModal, type Presence } from "../profile-card";
 import { CreateSpaceDialog, JoinSpaceDialog, Modal, planetStyle } from "./dialogs";
 
 export type ChannelItem = { id: string; name: string; kind: "text" | "voice" | "stage"; roomCode: string };
-export type MemberItem = { id: string; name: string; image: string | null; role: string; online: boolean };
+export type MemberItem = { id: string; name: string; image: string | null; role: string; online: boolean; presence: Presence; customStatus: string | null };
 export type Occupant = { id: string; name: string; seed: string; mic: boolean; cam: boolean; screen: boolean };
 export type SpaceSummary = { id: string; name: string; ownerId: string };
 
@@ -120,26 +121,9 @@ export function SpaceApp({ space, spaces, initial, me }: {
             />
           </nav>
           {connected && voice && (
-            <div className="mx-2 mb-2 rounded-2xl border border-success/30 bg-success/10 p-3" data-testid="voice-bar">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-success" />
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-semibold text-success">Ses bağlı</div>
-                  <Link href={`/e/${space.id}/${voice.id}`} className="block truncate text-xs text-muted hover:text-text">{voice.name} / {space.name}</Link>
-                </div>
-                <button onClick={() => exitVoice()} title="Ses kanalından ayrıl" aria-label="Ses kanalından ayrıl" className="rounded-full p-2 text-muted hover:bg-danger/15 hover:text-danger">
-                  <PhoneOff size={18} />
-                </button>
-              </div>
-            </div>
+            <VoicePanel channelName={voice.name} spaceName={space.name} href={`/e/${space.id}/${voice.id}`} onLeave={() => exitVoice()} />
           )}
-          <div className="flex items-center gap-2 border-t border-border px-3 py-2.5">
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium">{me.name}</div>
-              <div className="flex items-center gap-1 text-xs text-success"><span className="h-1.5 w-1.5 rounded-full bg-success" /> Çevrimiçi</div>
-            </div>
-            <div className="order-first"><UserMenu me={me} /></div>
-          </div>
+          <UserPanel me={me} />
         </aside>
       </div>
 
@@ -354,16 +338,18 @@ function VoiceLobby({ channel, occupants, onJoin, switching }: { channel: Channe
 /* ───────── Üyeler ───────── */
 
 function MemberList({ members, ownerId, onClose, autoHide }: { members: MemberItem[]; ownerId: string; onClose: () => void; autoHide: boolean }) {
+  const [profile, setProfile] = useState<string | null>(null);
   const online = members.filter((m) => m.online);
   const offline = members.filter((m) => !m.online);
   const Row = ({ m }: { m: MemberItem }) => (
-    <li className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 ${m.online ? "" : "opacity-45"}`} data-member={m.name}>
-      <span className="relative">
-        <Avatar name={m.name} seed={m.id} size={32} />
-        {m.online && <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#11142a] bg-success" />}
-      </span>
-      <span className="min-w-0 flex-1 truncate text-sm">{m.name}</span>
-      {m.id === ownerId && <span title="Evren sahibi" className="text-xs text-warning">★</span>}
+    <li>
+      <button onClick={() => setProfile(m.id)} className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2 ${m.online ? "" : "opacity-45"}`} data-member={m.name}>
+        <AvatarWithStatus name={m.name} seed={m.id} size={32} presence={m.presence} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5 truncate text-sm">{m.name}{m.id === ownerId && <span title="Evren sahibi" className="text-xs text-warning">★</span>}</span>
+          {m.customStatus && m.online && <span className="block truncate text-xs text-muted">{m.customStatus}</span>}
+        </span>
+      </button>
     </li>
   );
   return (
@@ -382,6 +368,7 @@ function MemberList({ members, ownerId, onClose, autoHide }: { members: MemberIt
           </>
         )}
       </div>
+      {profile && <ProfileModal userId={profile} onClose={() => setProfile(null)} />}
     </aside>
   );
 }

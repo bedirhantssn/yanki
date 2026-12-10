@@ -10,19 +10,23 @@ import { ParticipantTile } from "./participant-tile";
 import { CallUI, useToast, type CallModel, type Join, type LeaveReason, type Person, type Role, type TileItem } from "./call-ui";
 import type { MeetingRoom } from "./meeting";
 import { CHAT_TOPIC, type ChatMessage } from "@/lib/chat-types";
+import { registerCall, unregisterCall, useVoice } from "@/lib/voice-store";
+import { audioConstraints, getPrefs, usePrefs, videoConstraints } from "@/lib/prefs";
 
 type LkJoin = Extract<Join, { mode: "livekit" }>;
 
 /** LiveKit sunucusu üzerinden görüşme (LIVEKIT_* tanımlıysa). */
 export function LiveKitCall({ room, join, onLeave }: { room: MeetingRoom; join: LkJoin; onLeave: (reason: LeaveReason) => void }) {
   const left = useRef(false);
+  const { deafened } = useVoice();
+  const p = getPrefs();
   return (
     <LiveKitRoom
       serverUrl={join.url}
       token={join.token}
       connect
-      audio={join.mic ? { deviceId: join.micId, echoCancellation: true, noiseSuppression: true } : false}
-      video={join.cam ? { deviceId: join.camId, resolution: { width: 1280, height: 720 } } : false}
+      audio={join.mic ? { deviceId: join.micId, ...pick(audioConstraints(p)) } : false}
+      video={join.cam ? { deviceId: join.camId ?? (videoConstraints(p).deviceId as { ideal?: string } | undefined)?.ideal, resolution: { width: 1280, height: 720 } } : false}
       // adaptiveStream: ekranda görünmeyen/küçük kutucukların görüntüsü alınmaz veya düşük çözünürlükte alınır
       // dynacast: kimsenin izlemediği katmanlar gönderilmez. Kalabalık odaların anahtarı bu ikisi.
       options={{ adaptiveStream: true, dynacast: true, publishDefaults: { simulcast: true } }}
@@ -30,10 +34,15 @@ export function LiveKitCall({ room, join, onLeave }: { room: MeetingRoom; join: 
       className="h-full"
     >
       <Inner room={room} join={join} onLeaveClick={() => { left.current = true; }} />
-      <RoomAudioRenderer />
+      <RoomAudioRenderer muted={deafened} />
     </LiveKitRoom>
   );
 }
+
+/** Ses profili ayarlarını LiveKit'in seçenek biçimine çevir. */
+const pick = (c: MediaTrackConstraints) => ({
+  echoCancellation: c.echoCancellation as boolean, noiseSuppression: c.noiseSuppression as boolean, autoGainControl: c.autoGainControl as boolean,
+});
 
 const roleOf = (p: Participant): Role => {
   try { return JSON.parse(p.metadata || "{}").role ?? "speaker"; } catch { return "speaker"; }
@@ -60,6 +69,11 @@ function Inner({ room, join, onLeaveClick }: { room: MeetingRoom; join: LkJoin; 
     lkRoom.on(RoomEvent.TrackMuted, onMuted);
     return () => { lkRoom.off(RoomEvent.TrackMuted, onMuted); };
   }, [lkRoom, flash]);
+
+  // Alt paneldeki düğmeler bu görüşmeyi kontrol edebilsin
+  const { speakerId } = usePrefs();
+  useEffect(() => { if (speakerId) void lkRoom.switchActiveDevice("audiooutput", speakerId).catch(() => {}); }, [lkRoom, speakerId]);
+  useEffect(() => () => unregisterCall(), []);
 
   const subscribeChat = useCallback((cb: (m: ChatMessage) => void) => {
     const on = (payload: Uint8Array, _p?: Participant, _k?: unknown, topic?: string) => {
@@ -115,6 +129,17 @@ function Inner({ room, join, onLeaveClick }: { room: MeetingRoom; join: LkJoin; 
     leave: () => { onLeaveClick(); void lkRoom.disconnect(); },
     subscribeChat,
   };
+
+  // Yalnızca durum değişince kaydet (her çizimde kaydetmek, depoyu dinleyen üst bileşenle döngü kurar)
+  const controls = useRef(model);
+  useEffect(() => { controls.current = model; });
+  useEffect(() => {
+    registerCall({
+      mic: isMicrophoneEnabled, cam: isCameraEnabled, screen: isScreenShareEnabled,
+      toggleMic: () => controls.current.toggleMic(), toggleCam: () => controls.current.toggleCam(),
+      toggleScreen: () => controls.current.toggleScreen(), leave: () => controls.current.leave(),
+    });
+  }, [isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled]);
 
   return <CallUI room={room} role={join.role} model={model} toast={toast} flash={flash} />;
 }

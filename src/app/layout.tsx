@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
+import { lookScript } from "@/lib/look-script";
 
 // Paylaşım kartlarında (og:image) tam adres gerekir. Vercel'de BETTER_AUTH_URL derleme sırasında da okunabilir.
 const siteUrl = process.env.BETTER_AUTH_URL
@@ -27,8 +28,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="tr"
       data-theme="dark"
+      data-backdrop="nebula"
+      suppressHydrationWarning // tema betiği data-theme'i React'tan önce değiştirir
       className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: lookScript }} />
+      </head>
       <body className="h-full">{children}</body>
     </html>
   );

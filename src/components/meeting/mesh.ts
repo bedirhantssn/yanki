@@ -1,6 +1,7 @@
 "use client";
 
 import type { ChatMessage } from "@/lib/chat-types";
+import { audioConstraints, getPrefs, videoConstraints } from "@/lib/prefs";
 import type { Role } from "./call-ui";
 
 /**
@@ -138,9 +139,7 @@ export class Mesh {
   private async enableMic(on: boolean) {
     let track = this.camStream.getAudioTracks()[0];
     if (on && !track) {
-      const s = await navigator.mediaDevices.getUserMedia({
-        audio: { deviceId: this.opts.micId ? { ideal: this.opts.micId } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
+      const s = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints(getPrefs(), this.opts.micId) });
       track = s.getAudioTracks()[0];
       this.camStream.addTrack(track);
       this.refreshSenders();
@@ -155,9 +154,7 @@ export class Mesh {
   private async enableCam(on: boolean) {
     const cur = this.camStream.getVideoTracks()[0];
     if (on && !cur) {
-      const s = await navigator.mediaDevices.getUserMedia({
-        video: { deviceId: this.opts.camId ? { ideal: this.opts.camId } : undefined, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24 } },
-      });
+      const s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(getPrefs(), this.opts.camId) });
       this.camStream.addTrack(s.getVideoTracks()[0]);
     } else if (!on && cur) {
       // Kamerayı gerçekten kapat (ışığı sönsün)

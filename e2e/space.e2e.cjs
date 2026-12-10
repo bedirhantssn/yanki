@@ -42,7 +42,8 @@ async function register(b, opts, name) {
   await a.waitForFunction(() => document.querySelector("[data-testid=invite-link]")?.textContent?.includes("/davet/"));
   const invite = (await a.textContent("[data-testid=invite-link]")).trim();
   ok(/\/davet\/[A-Za-z0-9]{8}$/.test(invite), "Davet bağlantısı üretildi");
-  await a.keyboard.press("Escape"); await a.click("[role=dialog] [aria-label=Kapat]");
+  await a.keyboard.press("Escape");
+  await a.waitForSelector("[role=dialog]", { state: "hidden" });
 
   const bb = await register(b, opts, "Ayşe Yıldız");
   await bb.goto(invite);

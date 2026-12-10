@@ -1,0 +1,37 @@
+import { NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { getSession } from "@/lib/session";
+import { readJson } from "@/lib/room-access";
+
+const STATUSES = new Set(["online", "idle", "dnd", "invisible"]);
+
+/** Kendi profilim: biyografi, afiş rengi, durum, özel durum. (Ad ve kullanıcı adı Better Auth üzerinden.) */
+export async function GET() {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Giriş yapmalısın" }, { status: 401 });
+  const [u] = await db.select({ status: schema.user.status, customStatus: schema.user.customStatus, bio: schema.user.bio, bannerColor: schema.user.bannerColor })
+    .from(schema.user).where(eq(schema.user.id, session.user.id)).limit(1);
+  return NextResponse.json(u);
+}
+
+export async function PATCH(req: Request) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Giriş yapmalısın" }, { status: 401 });
+  const b = await readJson<{ status: string; customStatus: string | null; bio: string | null; bannerColor: string | null }>(req);
+  const set: Partial<typeof schema.user.$inferInsert> = {};
+  if (b.status !== undefined) {
+    if (typeof b.status !== "string" || !STATUSES.has(b.status)) return NextResponse.json({ error: "Geçersiz durum" }, { status: 400 });
+    set.status = b.status;
+  }
+  const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) || null : null);
+  if (b.customStatus !== undefined) set.customStatus = text(b.customStatus, 80);
+  if (b.bio !== undefined) set.bio = text(b.bio, 300);
+  if (b.bannerColor !== undefined) {
+    if (b.bannerColor !== null && !/^#[0-9a-fA-F]{6}$/.test(String(b.bannerColor))) return NextResponse.json({ error: "Geçersiz renk" }, { status: 400 });
+    set.bannerColor = b.bannerColor;
+  }
+  if (!Object.keys(set).length) return NextResponse.json({ error: "Değişiklik yok" }, { status: 400 });
+  await db.update(schema.user).set({ ...set, updatedAt: new Date() }).where(eq(schema.user.id, session.user.id));
+  return NextResponse.json({ ok: true });
+}

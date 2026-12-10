@@ -106,6 +106,18 @@ body::before {
 }
 [data-theme="light"] body::before { opacity: 0.25; }
 
+/* Arka plan seçenekleri (Ayarlar → Görünüm) */
+[data-backdrop="deep"] body::after {
+  background: radial-gradient(70vw 50vw at 50% 120%, var(--nebula-1), transparent 70%);
+  opacity: 0.6;
+}
+[data-backdrop="aurora"] body::after {
+  background:
+    radial-gradient(70vw 30vw at 20% -5%, rgb(79 227 255 / 0.22), transparent 70%),
+    radial-gradient(60vw 30vw at 80% 0%, rgb(61 220 151 / 0.16), transparent 70%),
+    radial-gradient(60vw 40vw at 50% 110%, var(--nebula-2), transparent 70%);
+}
+
 @keyframes twinkle {
   from { opacity: 0.35; }
   to { opacity: 0.65; }
