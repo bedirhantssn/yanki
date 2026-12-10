@@ -72,22 +72,19 @@ async function register(b, opts, name) {
   await a.screenshot({ path: D + "evren-yazi.png" });
 
   // ── Ses kanalı
-  await a.click("[data-channel='Sohbet Odası']");
-  await a.click("button:has-text('Ses kanalına katıl')");
-  await a.click("button:has-text('Şimdi katıl')");
+  await a.click("[data-channel='Sohbet Odası']"); // tıklayınca doğrudan katılır
   await a.waitForSelector("text=Emre Metin (Sen)");
   ok(true, "Sahip ses kanalına girdi");
   const occ = await bb.waitForSelector("[data-occupant='Emre Metin']", { timeout: 12000 }).then(() => true, () => false);
   ok(occ, "Diğer üye, ses kanalında kimin olduğunu kanal listesinde görüyor");
 
-  await bb.click("[data-channel='Sohbet Odası']");
-  await bb.waitForSelector("text=1 kişi şu an burada");
-  await bb.click("button:has-text('Ses kanalına katıl')");
-  await bb.click("button:has-text('Şimdi katıl')");
+  await bb.click("[data-channel='Sohbet Odası']"); // tıklayınca doğrudan katılır
   await bb.waitForSelector("text=Ayşe Yıldız (Sen)");
   await tileOf(a, "Ayşe Yıldız").waitFor({ timeout: 15000 });
+  // Ses kanalına kamera kapalı girilir; Ayşe kamerasını açar
+  await bb.click("[aria-label^='Kamerayı aç']");
   const vid = await a.waitForFunction(() => [...document.querySelectorAll("[data-participant] video")].some((v) => !v.classList.contains("-scale-x-100") && v.videoWidth > 0), null, { timeout: 15000 }).then(() => true, () => false);
-  ok(vid, "Ses kanalında iki üye birbirinin görüntüsünü alıyor");
+  ok(vid, "Ses kanalında kamerasını açanın görüntüsü diğerine ulaşıyor");
   await a.waitForTimeout(800);
   await a.screenshot({ path: D + "evren-ses.png" });
 

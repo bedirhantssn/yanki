@@ -24,17 +24,17 @@ export function StatusDot({ presence, size = 12, ring = "#11142a" }: { presence:
   return <span className={`block rounded-full border-2 ${color}`} style={style} aria-label={presenceLabel[presence]} />;
 }
 
-export function AvatarWithStatus({ name, seed, size, presence, ring }: { name: string; seed: string; size: number; presence: Presence; ring?: string }) {
+export function AvatarWithStatus({ name, seed, src, size, presence, ring }: { name: string; seed: string; src?: string | null; size: number; presence: Presence; ring?: string }) {
   return (
     <span className="relative inline-block shrink-0">
-      <Avatar name={name} seed={seed} size={size} />
+      <Avatar name={name} seed={seed} src={src} size={size} />
       <span className="absolute -bottom-0.5 -right-0.5"><StatusDot presence={presence} size={Math.max(10, Math.round(size * 0.32))} ring={ring} /></span>
     </span>
   );
 }
 
 export type Profile = {
-  id: string; name: string; username: string | null; status: Presence; customStatus: string | null;
+  id: string; name: string; username: string | null; image?: string | null; status: Presence; customStatus: string | null;
   bio: string | null; bannerColor: string | null; createdAt: number;
 };
 
@@ -49,7 +49,7 @@ export function ProfileCard({ p }: { p: Profile }) {
       <div className="px-5 pb-5">
         <div className="-mt-11 mb-3">
           <span className="inline-block rounded-full border-[6px] border-[#11142a]">
-            <AvatarWithStatus name={p.name} seed={p.id} size={80} presence={p.status} />
+            <AvatarWithStatus name={p.name} seed={p.id} src={p.image} size={80} presence={p.status} />
           </span>
         </div>
         <h3 className="text-xl font-bold tracking-tight">{p.name}</h3>

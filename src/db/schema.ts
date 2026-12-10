@@ -180,3 +180,12 @@ export const channel = pgTable("channel", {
   position: integer("position").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("channel_space_idx").on(t.spaceId, t.position)]);
+
+// Profil resimleri. Tarayıcıda 256×256'ya küçültülüp gönderilir (birkaç on KB); user.image bu tabloya
+// işaret eden sürümlü bir adres tutar: /api/avatar/<kullanıcı>?v=<zaman>.
+export const userAvatar = pgTable("user_avatar", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  mime: text("mime").notNull(),
+  data: text("data").notNull(), // base64
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});

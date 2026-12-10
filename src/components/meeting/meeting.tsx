@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Mic, MicOff, Video, VideoOff, Radio, Headphones, AlertTriangle, Settings2, Loader2, WifiOff, Lock, UserX } from "lucide-react";
@@ -27,14 +27,16 @@ const GUEST_KEY = "topx:guestName";
  * onExit: gömülü modda görüşme bitince çağrılır (ayrılma ekranını üst bileşen gösterir).
  * onPhase: üst bileşen "katılmadan önce / görüşmede" durumunu bilsin.
  */
-export function Meeting({ room, me, embedded = false, onExit, onPhase }: {
+export function Meeting({ room, me, embedded = false, autoJoin = false, onExit, onPhase }: {
   room: MeetingRoom; me: Me | null; embedded?: boolean;
+  /** Ön ekran olmadan hemen bağlan (Evren ses kanalları; Discord'daki gibi). Kamera kapalı başlar. */
+  autoJoin?: boolean;
   onExit?: (reason: Exit) => void; onPhase?: (at: Phase["at"]) => void;
 }) {
   // Sahnede yalnızca oda sahibi konuşmacı olarak başlar; diğerleri dinleyici.
   const listener = room.kind === "stage" && !room.isOwner;
   // Alt panelden "susturulmuş" girildiyse mikrofon kapalı başlar
-  const media = useLocalMedia({ enabled: !listener, wantMic: !getVoice().selfMute });
+  const media = useLocalMedia({ enabled: !listener && !autoJoin, wantMic: !getVoice().selfMute });
   const [phase, setPhase] = useState<Phase>({ at: "prejoin" });
   const [guestName, setGuestName] = useState<string | null>(null);
   const storedGuest = useSyncExternalStore(() => () => {}, () => localStorage.getItem(GUEST_KEY) ?? "", () => "");
@@ -62,13 +64,17 @@ export function Meeting({ room, me, embedded = false, onExit, onPhase }: {
     }
     if (!res.ok) throw new Error(data.error ?? "Katılınamadı");
     if (!me) localStorage.setItem(GUEST_KEY, name.trim());
-    const j: Join = {
-      ...data,
-      mic: !listener && media.micOn && media.hasAudio && !getVoice().deafened,
-      cam: !listener && media.camOn && media.hasVideo,
-      micId: media.stream?.getAudioTracks()[0]?.getSettings().deviceId,
-      camId: media.stream?.getVideoTracks()[0]?.getSettings().deviceId,
-    };
+    const v = getVoice();
+    const j: Join = autoJoin
+      // Doğrudan katılım: cihazlar Ayarlar'daki seçim, mikrofon alt paneldeki susturmaya göre, kamera kapalı
+      ? { ...data, mic: !listener && !v.selfMute && !v.deafened, cam: false }
+      : {
+        ...data,
+        mic: !listener && media.micOn && media.hasAudio && !v.deafened,
+        cam: !listener && media.camOn && media.hasVideo,
+        micId: media.stream?.getAudioTracks()[0]?.getSettings().deviceId,
+        camId: media.stream?.getVideoTracks()[0]?.getSettings().deviceId,
+      };
     media.stopAll(); // önizleme kamerasını bırak; görüşme kendi parçalarını açacak
     setPhase({ at: "call", join: j });
   }
@@ -86,6 +92,17 @@ export function Meeting({ room, me, embedded = false, onExit, onPhase }: {
   }
 
   useEffect(() => { onPhase?.(phase.at); }, [phase.at, onPhase]);
+
+  // Doğrudan katılım: açılır açılmaz bağlan (React geliştirme modundaki çift çalışmaya karşı bir kez)
+  const autoStarted = useRef(false);
+  const [autoError, setAutoError] = useState<string | null>(null);
+  const autoEnter = useRef(enter);
+  useEffect(() => { autoEnter.current = enter; });
+  useEffect(() => {
+    if (!autoJoin || autoStarted.current) return;
+    autoStarted.current = true;
+    autoEnter.current().catch((e) => setAutoError(e instanceof Error ? e.message : "Bağlanılamadı"));
+  }, [autoJoin]);
   const leave = (reason: Exit) => (embedded && onExit ? onExit(reason) : setPhase({ at: "left", reason }));
 
   if (phase.at === "left") {
@@ -105,6 +122,22 @@ export function Meeting({ room, me, embedded = false, onExit, onPhase }: {
     return (
       <div className={embedded ? "h-full" : "h-screen"}>
         <Call room={room} join={phase.join} onLeave={leave} />
+      </div>
+    );
+  }
+  if (autoJoin) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+        {autoError ? (
+          <>
+            <AlertTriangle size={30} className="text-warning" />
+            <p className="max-w-sm">{autoError}</p>
+            <button onClick={() => { setAutoError(null); enter().catch((e) => setAutoError(e instanceof Error ? e.message : "Bağlanılamadı")); }}
+              className="rounded-full brand-gradient px-6 py-2.5 font-semibold text-white">Tekrar dene</button>
+          </>
+        ) : (
+          <><Loader2 size={30} className="animate-spin text-primary" /><p className="text-muted">{room.name} kanalına bağlanılıyor…</p></>
+        )}
       </div>
     );
   }

@@ -7,6 +7,8 @@ import { blurSupported, setPrefs, usePrefs, audioConstraints, videoConstraints, 
 import { useAudioLevel } from "../meeting/use-local-media";
 import { ProfileCard, type Presence } from "../profile-card";
 import type { Me } from "../profile-dialog";
+import { Avatar } from "../avatar";
+import { useRouter } from "next/navigation";
 import { Portal } from "../portal";
 
 export type SettingsTab = "account" | "profile" | "av" | "look";
@@ -122,7 +124,56 @@ function SaveBtn({ state }: { state: "idle" | "saving" | "saved" }) {
 
 /* ───────── Profil ───────── */
 
+/** Resmi ortadan kare kırpıp 256×256 WebP'ye küçült (gönderilen dosya birkaç on KB olur). */
+async function shrink(file: File): Promise<Blob> {
+  const bmp = await createImageBitmap(file);
+  const side = Math.min(bmp.width, bmp.height);
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  c.getContext("2d")!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 256, 256);
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("Resim işlenemedi"))), "image/webp", 0.85));
+}
+
+function AvatarUpload({ me, image, onChange }: { me: Me; image: string | null; onChange: (img: string | null) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const upload = async (f: File) => {
+    setBusy(true); setError(null);
+    try {
+      const blob = await shrink(f);
+      const r = await fetch("/api/me/avatar", { method: "POST", headers: { "content-type": blob.type }, body: blob });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error ?? "Yüklenemedi");
+      onChange(d.image);
+    } catch (e) { setError(e instanceof Error ? e.message : "Yüklenemedi"); }
+    setBusy(false);
+  };
+  return (
+    <div>
+      <Label>Profil resmi</Label>
+      <div className="flex items-center gap-4">
+        <Avatar name={me.name} seed={me.id} src={image} size={72} />
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={busy} onClick={() => input.current?.click()} className="flex items-center gap-2 rounded-full brand-gradient px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+            {busy && <Loader2 size={14} className="animate-spin" />} Resim yükle
+          </button>
+          {image && (
+            <button type="button" disabled={busy} onClick={async () => { const r = await fetch("/api/me/avatar", { method: "DELETE" }); if (r.ok) onChange(null); }}
+              className="rounded-full border border-border px-4 py-2 text-sm hover:bg-surface-2">Kaldır</button>
+          )}
+        </div>
+        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Profil resmi dosyası"
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
+    </div>
+  );
+}
+
 function ProfileTab({ me }: { me: Me }) {
+  const router = useRouter();
+  const [image, setImage] = useState<string | null>(me.image);
   const [loaded, setLoaded] = useState(false);
   const [bio, setBio] = useState("");
   const [banner, setBanner] = useState<string | null>(null);
@@ -143,6 +194,8 @@ function ProfileTab({ me }: { me: Me }) {
     <div>
       <H>Profil</H>
       <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
+        <div className="space-y-5">
+        <AvatarUpload me={me} image={image} onChange={(img) => { setImage(img); router.refresh(); }} />
         <form
           className="space-y-5"
           onSubmit={async (e) => {
@@ -174,9 +227,10 @@ function ProfileTab({ me }: { me: Me }) {
           </label>
           <SaveBtn state={state} />
         </form>
+        </div>
         <div>
           <Label>Önizleme</Label>
-          <ProfileCard p={{ id: me.id, name: me.name, username: me.username, status, customStatus: custom || null, bio: bio || null, bannerColor: banner, createdAt: created }} />
+          <ProfileCard p={{ id: me.id, name: me.name, username: me.username, image, status, customStatus: custom || null, bio: bio || null, bannerColor: banner, createdAt: created }} />
         </div>
       </div>
     </div>

@@ -46,12 +46,12 @@ export function UserMenu({ me: initial, next = "/" }: { me: Me | null; next?: st
   return (
     <div ref={ref} className="relative">
       <button onClick={() => setOpen(!open)} aria-label="Hesap menüsü" aria-expanded={open} className="rounded-full ring-primary/50 hover:ring-4">
-        <Avatar name={me.name} seed={me.id} size={38} />
+        <Avatar name={me.name} seed={me.id} src={me.image} size={38} />
       </button>
       {open && (
         <div className="absolute right-0 z-40 mt-2 w-64 overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl">
           <div className="flex items-center gap-3 border-b border-border p-4">
-            <Avatar name={me.name} seed={me.id} size={40} />
+            <Avatar name={me.name} seed={me.id} src={me.image} size={40} />
             <div className="min-w-0">
               <div className="truncate font-medium">{me.name}</div>
               <div className="truncate text-xs text-muted">{me.username ? `@${me.username}` : me.email}</div>

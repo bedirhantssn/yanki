@@ -8,7 +8,7 @@ import {
   Compass, Check, Link2, RefreshCw, Settings2,
 } from "lucide-react";
 import { LogoMark } from "../logo";
-import { Avatar } from "../avatar";
+import { Avatar, AvatarImages } from "../avatar";
 import type { Me } from "../profile-dialog";
 import { Meeting, type MeetingRoom } from "../meeting/meeting";
 import { TextChannel } from "./text-channel";
@@ -75,6 +75,7 @@ export function SpaceApp({ space, spaces, initial, me }: {
     else if (reason === "lost") setNotice("Ses bağlantısı koptu");
     void refresh();
   }, [refresh, setVoice, setVoicePhase, setNotice]);
+  const joinVoice = useCallback((c: ChannelItem) => { setNotice(null); setVoicePhase("prejoin"); setVoice(c); }, [setNotice, setVoicePhase, setVoice]);
   const onPhase = useCallback((at: string) => { setVoicePhase(at); if (at === "call") void refresh(); }, [refresh, setVoicePhase]);
 
   const [navOpen, setNavOpen] = useState(false);
@@ -87,7 +88,16 @@ export function SpaceApp({ space, spaces, initial, me }: {
     ? { code: liveVoice.roomCode, name: liveVoice.name, kind: liveVoice.kind === "stage" ? "stage" : "meeting", isOwner, persistent: true, locked: false }
     : null;
 
+  // Üyelerin profil resimleri (kendi resmim dahil; ayarlardan değişince hemen görünsün)
+  const images = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const x of state.members) if (x.image) m.set(x.id, x.image);
+    if (me.image) m.set(me.id, me.image);
+    return m;
+  }, [state.members, me.image, me.id]);
+
   return (
+    <AvatarImages.Provider value={images}>
     <div className="flex h-dvh overflow-hidden">
       {/* Telefon: soldan açılan menü */}
       {navOpen && <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm md:hidden" onClick={() => setNavOpen(false)} />}
@@ -117,7 +127,7 @@ export function SpaceApp({ space, spaces, initial, me }: {
             <ChannelGroup
               title="Ses kanalları" channels={state.channels.filter((c) => c.kind !== "text")}
               spaceId={space.id} activeId={channelId} isOwner={isOwner} voice={state.voice} connectedId={connected ? voice?.id : undefined}
-              onAdd={() => setDialog("channel")} onDeleted={refresh}
+              onAdd={() => setDialog("channel")} onDeleted={refresh} onJoinVoice={joinVoice}
             />
           </nav>
           {connected && voice && (
@@ -144,14 +154,14 @@ export function SpaceApp({ space, spaces, initial, me }: {
             {/* Ses kanalı görüşmesi hep burada yaşar; başka kanala geçince gizlenir ama kopmaz */}
             {liveVoice && meetingRoom && (
               <div className={`absolute inset-0 overflow-y-auto ${current?.id === liveVoice.id ? "" : "invisible"}`} aria-hidden={current?.id !== liveVoice.id}>
-                <Meeting key={liveVoice.id} room={meetingRoom} me={me} embedded onExit={exitVoice} onPhase={onPhase} />
+                <Meeting key={liveVoice.id} room={meetingRoom} me={me} embedded autoJoin onExit={exitVoice} onPhase={onPhase} />
               </div>
             )}
             {current?.kind === "text" && <TextChannel key={current.id} spaceId={space.id} channel={current} me={me} />}
             {current && current.kind !== "text" && current.id !== liveVoice?.id && (
               <VoiceLobby
                 channel={current} occupants={state.voice[current.roomCode] ?? []}
-                onJoin={() => { setNotice(null); setVoicePhase("prejoin"); setVoice(current); }}
+                onJoin={() => joinVoice(current)}
                 switching={connected}
               />
             )}
@@ -175,6 +185,7 @@ export function SpaceApp({ space, spaces, initial, me }: {
       )}
       {dialog === "invite" && <InviteDialog spaceId={space.id} name={space.name} isOwner={isOwner} onClose={() => setDialog(null)} />}
     </div>
+    </AvatarImages.Provider>
   );
 }
 
@@ -246,9 +257,9 @@ function SpaceHeader({ name, isOwner, onInvite, onChannel, onLeave, onDelete }: 
 
 /* ───────── Kanal listesi ───────── */
 
-function ChannelGroup({ title, channels, spaceId, activeId, connectedId, isOwner, voice, onAdd, onDeleted }: {
+function ChannelGroup({ title, channels, spaceId, activeId, connectedId, isOwner, voice, onAdd, onDeleted, onJoinVoice }: {
   title: string; channels: ChannelItem[]; spaceId: string; activeId?: string; connectedId?: string; isOwner: boolean;
-  voice: Record<string, Occupant[]>; onAdd: () => void; onDeleted: () => void;
+  voice: Record<string, Occupant[]>; onAdd: () => void; onDeleted: () => void; onJoinVoice?: (c: ChannelItem) => void;
 }) {
   return (
     <div>
@@ -264,6 +275,8 @@ function ChannelGroup({ title, channels, spaceId, activeId, connectedId, isOwner
             <li key={c.id}>
               <Link
                 href={`/e/${spaceId}/${c.id}`} data-channel={c.name}
+                // Ses kanalına tıklamak doğrudan katılır (Discord'daki gibi)
+                onClick={() => { if (c.kind !== "text" && c.id !== connectedId) onJoinVoice?.(c); }}
                 className={`group flex items-center gap-2 rounded-lg px-2 py-1.5 text-[15px] transition ${active ? "bg-surface-3 text-text" : "text-muted hover:bg-surface-2 hover:text-text"}`}
               >
                 <span className={c.id === connectedId ? "text-success" : ""}>{icon(c.kind)}</span>

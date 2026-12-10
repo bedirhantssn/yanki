@@ -19,7 +19,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/users/[id]">) {
   }
   const u = schema.user;
   const [p] = await db.select({
-    id: u.id, name: u.name, username: u.username, displayUsername: u.displayUsername, status: u.status, customStatus: u.customStatus,
+    id: u.id, name: u.name, image: u.image, username: u.username, displayUsername: u.displayUsername, status: u.status, customStatus: u.customStatus,
     bio: u.bio, bannerColor: u.bannerColor, createdAt: u.createdAt,
   }).from(u).where(eq(u.id, id)).limit(1);
   if (!p) return NextResponse.json({ error: "Profil bulunamadı" }, { status: 404 });

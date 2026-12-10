@@ -35,6 +35,15 @@ async function register(b, opts, name) {
   await a.click("[aria-label='#e45cff']");
   ok(await a.isVisible("[data-profile='Emre Metin'] >> text=Merhaba! Ben Emre"), "Ayarlarda profil kartı önizlemesi canlı güncelleniyor");
   await a.screenshot({ path: D + "ayarlar-profil.png" });
+  // Profil resmi: küçük bir PNG üretip yükle
+  const png = await a.evaluate(async () => {
+    const c = document.createElement("canvas"); c.width = 400; c.height = 300;
+    const g = c.getContext("2d"); const gr = g.createLinearGradient(0, 0, 400, 300); gr.addColorStop(0, "#4c8dff"); gr.addColorStop(1, "#e45cff");
+    g.fillStyle = gr; g.fillRect(0, 0, 400, 300); g.fillStyle = "#fff"; g.font = "bold 120px sans-serif"; g.fillText("EM", 110, 190);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  await a.setInputFiles("input[aria-label='Profil resmi dosyası']", { name: "avatar.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  ok(await wait(a, "[role=dialog][aria-label=Ayarlar] img[src^='/api/avatar/']"), "Profil resmi yüklendi ve önizlemede görünüyor");
   await a.click("button:has-text('Değişiklikleri kaydet')");
   ok(await wait(a, "button:has-text('Kaydedildi')"), "Profil kaydedildi");
 
@@ -64,6 +73,8 @@ async function register(b, opts, name) {
   await c.waitForSelector("text=kanalına hoş geldin");
   await c.click("[data-member='Emre Metin']");
   ok(await wait(c, "[data-profile='Emre Metin'] >> text=Merhaba! Ben Emre"), "Üyeye tıklayınca profil kartı (biyografi) açılıyor");
+  ok(await c.locator("[data-profile='Emre Metin'] img[src^='/api/avatar/']").count() > 0, "Profil kartında yüklenen resim görünüyor");
+  ok(await c.locator("[data-member='Emre Metin'] img[src^='/api/avatar/']").count() > 0, "Üye listesinde profil resmi görünüyor");
   await c.screenshot({ path: D + "profil-karti.png" });
   await c.keyboard.press("Escape");
 
@@ -73,9 +84,9 @@ async function register(b, opts, name) {
   ok(await c.locator("[data-member='Emre Metin'] [aria-label='Boşta']").count() > 0, "Durum (Boşta) diğer üyenin listesinde görünüyor");
 
   // ── Ses: alt panelden sustur / sağırlaştır
-  await a.click("[data-channel='Sohbet Odası']"); await a.click("button:has-text('Ses kanalına katıl')"); await a.click("button:has-text('Şimdi katıl')");
+  await a.click("[data-channel='Sohbet Odası']"); // tıklayınca doğrudan katılır
   await a.waitForSelector("text=Emre Metin (Sen)");
-  await c.click("[data-channel='Sohbet Odası']"); await c.click("button:has-text('Ses kanalına katıl')"); await c.click("button:has-text('Şimdi katıl')");
+  await c.click("[data-channel='Sohbet Odası']"); // tıklayınca doğrudan katılır
   await tileOf(a, "Ayşe Yıldız").waitFor({ timeout: 15000 });
   await a.click("[data-channel='genel']");
   ok(await wait(a, "[data-testid=voice-bar]:has-text('Ses bağlantısı kuruldu')"), "Ses bağlantısı paneli görünüyor");

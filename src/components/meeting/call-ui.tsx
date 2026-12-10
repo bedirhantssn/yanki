@@ -144,11 +144,14 @@ export function CallUI({ room, role, model, toast, flash }: {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // Kutucuklar: sahnede yalnızca konuşmacılar; konuşanlar ve kendin öne
+  // Kutucuklar: sahnede yalnızca konuşmacılar. Sıra SABİT: kendin başta, diğerleri geliş sırasıyla.
+  // (Konuşana göre sıralamak, iki kişi sırayla konuşunca kutucukları sürekli yer değiştirtiyordu.)
+  const [order] = useState(() => new Map<string, number>());
   const tiles = useMemo(() => {
     const list = room.kind === "stage" ? model.cameraTiles.filter((t) => t.person.role !== "listener") : model.cameraTiles;
-    return [...list].sort((a, b) => Number(b.speaking) - Number(a.speaking) || Number(b.person.isLocal) - Number(a.person.isLocal));
-  }, [model.cameraTiles, room.kind]);
+    for (const t of list) if (!order.has(t.key)) order.set(t.key, order.size);
+    return [...list].sort((a, b) => Number(b.person.isLocal) - Number(a.person.isLocal) || order.get(a.key)! - order.get(b.key)!);
+  }, [model.cameraTiles, room.kind, order]);
   const screenTracks = model.screenTiles;
   const listeners = room.kind === "stage" ? people.filter((p) => p.role === "listener").length : 0;
 
