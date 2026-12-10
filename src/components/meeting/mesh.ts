@@ -210,6 +210,12 @@ export class Mesh {
       });
       if (r.status === 410) { this.emit({ type: "kicked" }); this.stop(); return; }
       if (r.status === 401) { this.emit({ type: "lost" }); this.stop(); return; }
+      if (r.status === 429) { // çok sık: biraz yavaşla, bağlantı kopmuş sayma
+        this.outbox.unshift(...out);
+        this.syncing = false;
+        this.schedule(1000);
+        return;
+      }
       if (!r.ok) throw new Error(String(r.status));
       const d: SyncResponse = await r.json();
       this.lastOk = Date.now();

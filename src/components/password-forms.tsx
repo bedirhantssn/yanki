@@ -29,9 +29,18 @@ const SubmitBtn = ({ loading, children }: { loading: boolean; children: React.Re
   </button>
 );
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({ mailEnabled }: { mailEnabled: boolean }) {
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  if (!mailEnabled) {
+    // E-posta servisi kurulmadıysa bağlantı gönderilemez; kullanıcıyı boşuna bekletme
+    return (
+      <Card title="Şifremi unuttum" subtitle="E-posta gönderimi bu sitede henüz açılmadı, bu yüzden sıfırlama bağlantısı gönderemiyoruz.">
+        <p className="text-center text-sm text-muted">Şifreni hatırlamıyorsan site yöneticisine yaz. Hesap açmadan da misafir olarak görüşmelere katılabilirsin.</p>
+        <p className="mt-6 text-center text-sm"><Link href="/giris" className="text-primary hover:underline">Girişe dön</Link></p>
+      </Card>
+    );
+  }
   if (sent) {
     return (
       <Card title="E-postanı kontrol et" subtitle="Bu adrese kayıtlı bir hesap varsa şifre sıfırlama bağlantısı gönderdik. Bağlantı 1 saat geçerli.">

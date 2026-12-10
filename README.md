@@ -2,11 +2,19 @@
 
 İndirmeden, kurulumsuz: bağlantıyla görüntülü ve sesli görüşme. Kalıcı odalar ve sınırsız dinleyicili sahne. Ayrıntılı plan: [PLAN.md](PLAN.md)
 
+## İki görüşme modu
+
+- **Sunucusuz (varsayılan):** `LIVEKIT_*` tanımlı değilse tarayıcılar birbirine doğrudan (WebRTC) bağlanır. Ek servis gerekmez; 4–6 kişilik odalar için uygundur. Bağlantı mesajları `/api/rooms/[kod]/sync` ve veritabanı üzerinden gider.
+- **LiveKit:** `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` tanımlıysa ses/görüntü LiveKit sunucusundan geçer; kalabalık odalar ve büyük sahneler için.
+
+Arayüz iki modda aynıdır (`src/components/meeting/call-ui.tsx`).
+
 ## Çalıştırma
 
 ```bash
 pnpm install
 pnpm infra:up                               # PostgreSQL, Redis, LiveKit (Docker)
+# LiveKit isteğe bağlı: .env.local'da LIVEKIT_* yoksa sunucusuz mod kullanılır.
 # Docker yoksa LiveKit'i doğrudan çalıştırın (https://docs.livekit.io/home/self-hosting/local/):
 #   livekit-server --config infra/livekit.local.yaml
 cp .env.example .env.local # sonra BETTER_AUTH_SECRET'i doldurun
@@ -32,11 +40,15 @@ Sunucuya kurulum için: [DEPLOY.md](DEPLOY.md) (Docker + otomatik HTTPS, LiveKit
   - `src/db/schema.ts` — Drizzle veritabanı şeması
   - `src/lib/rooms.ts` — oda kodu üretme, oda oluşturma/listeleme
   - `src/app/[code]/page.tsx` — oda sayfası (`/abc-defg-hij`)
-  - `src/components/meeting/` — katılmadan önce kontrol (`meeting.tsx`) ve LiveKit görüşme ekranı (`call.tsx`)
-  - `src/lib/livekit.ts` — giriş anahtarı (token) ve rol izinleri (sahip / konuşmacı / dinleyici)
+  - `src/components/meeting/` — katılmadan önce kontrol (`meeting.tsx`), ortak görüşme arayüzü (`call-ui.tsx`),
+    LiveKit adaptörü (`livekit-call.tsx`), sunucusuz adaptör (`p2p-call.tsx`) ve WebRTC motoru (`mesh.ts`)
+  - `src/lib/livekit.ts` — LiveKit anahtarı (token) ve rol izinleri (sahip / konuşmacı / dinleyici)
+  - `src/lib/p2p.ts` — sunucusuz mod: katılımcı kaydı, sinyal mesajları, moderasyon
+  - `src/lib/rate-limit.ts` — veritabanında tutulan hız sınırları
+  - `src/app/api/cron/cleanup` — günlük temizlik (Vercel Cron, `CRON_SECRET` ile korunur)
   - `src/app/api/rooms/[code]/token` — odaya katılım anahtarı; `.../speakers` — sahnede söz verme; `.../messages` — sohbet (gönder + geçmiş)
   - `src/proxy.ts` — giriş yapmış kullanıcıyı giriş/kayıt sayfasından uzaklaştırır
-  - `e2e/flow.e2e.cjs` — tek kişilik akış testi; `e2e/call.e2e.cjs` — iki/üç kişilik gerçek görüşme testi
+  - `e2e/` — tarayıcı testleri (aşağıda)
 - `infra/` — geliştirme için Docker Compose ve LiveKit ayarları
 - `deploy/` — üretim kurulumu: docker-compose, Caddy (HTTPS), LiveKit, `.env.example`
 - `Dockerfile` — üretim imajı (standalone, root olmayan kullanıcı, sağlık kontrolü)
@@ -46,7 +58,11 @@ Sunucuya kurulum için: [DEPLOY.md](DEPLOY.md) (Docker + otomatik HTTPS, LiveKit
 
 ```bash
 pnpm build && pnpm start   # ayrı terminalde
-node e2e/flow.e2e.cjs                     # boş veritabanı bekler
-node e2e/call.e2e.cjs                     # LiveKit çalışıyor olmalı; boş veritabanı bekler
+node e2e/flow.e2e.cjs                     # tek kişilik akış
+node e2e/p2p.e2e.cjs                      # sunucusuz görüşme (LIVEKIT_* tanımsız olmalı)
+node e2e/p2p-extra.e2e.cjs                # 7 kişilik oda, kurulamayan bağlantı uyarısı
+node e2e/pages.e2e.cjs                    # 404, e-posta servisi yokken şifre sıfırlama, paylaşım kartı
+node e2e/limits.e2e.cjs                   # hız sınırları, temizlik (NODE_ENV=production, CRON_SECRET=yerel-cron-test)
+node e2e/call.e2e.cjs                     # LiveKit ile görüşme (LiveKit çalışıyor olmalı)
 YANKI_SERVER_LOG=sunucu.log node e2e/extras.e2e.cjs   # şifre sıfırlama, bekleme odası, moderasyon, telefon
 ```

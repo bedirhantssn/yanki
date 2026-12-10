@@ -30,6 +30,13 @@ Bu yolda bilinen sınır: mesaj hız sınırı her sunucu örneğinin belleğind
 - Herkes herkese ayrı görüntü gönderir: **4–6 kişiye kadar** rahattır. Daha kalabalık odalar ve büyük sahneler için LiveKit anahtarlarını ekleyin; uygulama kendiliğinden LiveKit'e geçer.
 - Bazı şirket ve mobil ağlarda doğrudan bağlantı kurulamaz. Bunun için bir TURN sunucusu tanımlanabilir: `TURN_URL` (virgülle birden fazla), `TURN_USERNAME`, `TURN_CREDENTIAL`.
 - Her katılımcı görüşme süresince birkaç saniyede bir sunucuya küçük bir istek atar (Vercel ve Neon ücretsiz kotalarından harcar).
+- Kalabalıkta (3+ kişi) her kişiye giden görüntü otomatik küçültülür; 6+ kişide kullanıcıya uyarı çıkar. Doğrudan bağlantı 20 saniyede kurulamazsa kutucukta "Bağlantı kurulamadı" yazar.
+
+## Vercel'de ek ayarlar
+
+- `CRON_SECRET`: günlük temizlik görevinin (vercel.json → `crons`) anahtarı. Vercel bunu isteğe kendisi ekler; rastgele uzun bir metin olsun.
+- `RESEND_API_KEY` ve `MAIL_FROM` (isteğe bağlı): şifre sıfırlama ve e-posta doğrulama için. Tanımlı değilse "Şifremi unuttum" sayfası e-posta gönderilemediğini açıkça söyler.
+
 
 ## Kendi sunucunuzda (VPS + Docker)
 

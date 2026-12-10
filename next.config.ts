@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
   output: "standalone", // Docker için: .next/standalone/server.js
   // İzleme kökü proje kökü (Docker bağlamıyla aynı)
   outputFileTracingRoot: path.join(__dirname),
+  // Paylaşım görseli (opengraph-image) yazı tipini çalışırken okur; sunucu paketine dahil et
+  outputFileTracingIncludes: {
+    "/opengraph-image": ["./node_modules/geist/dist/fonts/geist-sans/Geist-Bold.ttf", "./node_modules/geist/dist/fonts/geist-sans/Geist-Regular.ttf"],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,

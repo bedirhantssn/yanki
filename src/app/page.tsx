@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Home } from "@/components/home";
 import { Splash } from "@/components/splash";
 import { getSession } from "@/lib/session";
+import { mailEnabled } from "@/lib/mail";
 import { listMyRooms } from "@/lib/rooms";
 
 export default function Page() {
@@ -18,7 +19,7 @@ async function HomeLoader() {
   const rooms = u ? await listMyRooms(u.id) : [];
   return (
     <Home
-      me={u ? { id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null, emailVerified: u.emailVerified } : null}
+      me={u ? { id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null, emailVerified: mailEnabled() ? u.emailVerified : undefined } : null}
       rooms={rooms.map((r) => ({ id: r.id, code: r.code, name: r.name, kind: r.kind, mine: r.mine }))}
     />
   );

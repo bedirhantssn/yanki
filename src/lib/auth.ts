@@ -3,7 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { username } from "better-auth/plugins";
 import { db, schema } from "@/db";
-import { mailTemplate, sendMail } from "./mail";
+import { mailEnabled, mailTemplate, sendMail } from "./mail";
 
 const google =
   process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
@@ -44,7 +44,7 @@ export const auth = betterAuth({
     },
   },
   emailVerification: {
-    sendOnSignUp: true,
+    sendOnSignUp: mailEnabled(), // e-posta servisi yoksa kayıtta boşuna "gönderildi" denmesin
     autoSignInAfterVerification: true,
     sendVerificationEmail: async ({ user, url }) => {
       const m = mailTemplate({

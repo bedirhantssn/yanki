@@ -4,6 +4,9 @@ import "server-only";
  * E-posta gönderimi. RESEND_API_KEY tanımlıysa Resend (resend.com) üzerinden gönderir;
  * değilse geliştirme kolaylığı için bağlantıyı sunucu kaydına yazar.
  */
+/** E-posta servisi (Resend) ayarlı mı? Değilse şifre sıfırlama ve doğrulama e-postaları gönderilemez. */
+export const mailEnabled = () => Boolean(process.env.RESEND_API_KEY);
+
 export async function sendMail(to: string, subject: string, html: string, text: string) {
   const key = process.env.RESEND_API_KEY;
   if (!key) {

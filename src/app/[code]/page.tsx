@@ -6,9 +6,14 @@ import { Meeting } from "@/components/meeting/meeting";
 import { Splash } from "@/components/splash";
 import { Logo } from "@/components/logo";
 import { getSession } from "@/lib/session";
+import { mailEnabled } from "@/lib/mail";
 import { getRoomByCode, recordVisit } from "@/lib/rooms";
 
-export const metadata: Metadata = { title: "Görüşme — Yankı" };
+export const metadata: Metadata = {
+  title: "Görüşme — Yankı",
+  // Kendi openGraph nesnesi kökteki görseli ezer; görseli burada da veriyoruz
+  openGraph: { title: "Görüşmeye katıl — Yankı", description: "İndirme gerekmez: bağlantıya dokun, tarayıcından katıl.", images: [{ url: "/opengraph-image", width: 1200, height: 630 }] },
+};
 
 export default function RoomPage({ params }: PageProps<"/[code]">) {
   return (
@@ -30,7 +35,7 @@ async function RoomLoader({ params }: { params: PageProps<"/[code]">["params"] }
   return (
     <Meeting
       room={{ code: room.code, name: room.name, kind: room.kind, isOwner: u?.id === room.ownerId, persistent: room.persistent, locked: room.locked }}
-      me={u ? { id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null, emailVerified: u.emailVerified } : null}
+      me={u ? { id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null, emailVerified: mailEnabled() ? u.emailVerified : undefined } : null}
     />
   );
 }

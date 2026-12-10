@@ -17,8 +17,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/re
   const room = await getRoomByCode((await ctx.params).code);
   if (!room) return NextResponse.json({ error: "Oda bulunamadı" }, { status: 404 });
   if (!room.locked) return NextResponse.json({ locked: false }, { status: 409 });
-  // Sahibin ekranı istek yağmuruna tutulmasın: IP başına dakikada 5 istek
-  if (await rateLimited(`request:${clientIp(req)}`, 5, 60)) {
+  // Sahibin ekranı istek yağmuruna tutulmasın: oda + IP başına dakikada 5 istek
+  // (aynı IP'yi paylaşan farklı odalardaki kişiler birbirini etkilemesin)
+  if (await rateLimited(`request:${room.id}:${clientIp(req)}`, 5, 60)) {
     return NextResponse.json({ error: "Çok fazla istek gönderdin, biraz bekle" }, { status: 429 });
   }
   const session = await getSession();

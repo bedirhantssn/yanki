@@ -3,9 +3,15 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 
+// Paylaşım kartlarında (og:image) tam adres gerekir. Vercel'de BETTER_AUTH_URL derleme sırasında da okunabilir.
+const siteUrl = process.env.BETTER_AUTH_URL
+  ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "Yankı — Bağlantıyla konuş",
   description: "İndirmeden, kurulumsuz: bağlantıyla görüntülü ve sesli görüşme.",
+  openGraph: { siteName: "Yankı", locale: "tr_TR", type: "website" },
   appleWebApp: { capable: true, title: "Yankı", statusBarStyle: "black-translucent" },
 };
 

@@ -16,8 +16,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/to
   const room = await getRoomByCode(code);
   if (!room) return NextResponse.json({ error: "Oda bulunamadı" }, { status: 404 });
 
-  // IP başına dakikada 30 katılım (sayfa yenilemeleri için bol)
-  if (await rateLimited(`join:${clientIp(req)}`, 30, 60)) {
+  // IP başına dakikada 120 katılım. Mobil operatörler ve okul/iş ağları birçok kişiyi tek IP'den
+  // çıkardığı için sınır bol tutuldu; amaç yalnızca otomatik saldırıyı durdurmak.
+  if (await rateLimited(`join:${clientIp(req)}`, 120, 60)) {
     return NextResponse.json({ error: "Çok fazla deneme yaptın, biraz bekle" }, { status: 429 });
   }
   const session = await getSession();
