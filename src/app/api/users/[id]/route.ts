@@ -21,7 +21,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/users/[id]">) {
   const u = schema.user;
   const [p] = await db.select({
     id: u.id, name: u.name, image: u.image, tag: u.tag, bannerImage: u.bannerImage, username: u.username, displayUsername: u.displayUsername, status: u.status, customStatus: u.customStatus,
-    bio: u.bio, bannerColor: u.bannerColor, deco: u.avatarDecoration, effect: u.profileEffect, nameStyle: u.nameStyle, createdAt: u.createdAt,
+    bio: u.bio, bannerColor: u.bannerColor, deco: u.avatarDecoration, effect: u.profileEffect, nameStyle: u.nameStyle, theme: u.profileTheme, createdAt: u.createdAt,
   }).from(u).where(eq(u.id, id)).limit(1);
   if (!p) return NextResponse.json({ error: "Profil bulunamadı" }, { status: 404 });
   // Görünmez olan başkalarına çevrimdışı görünür

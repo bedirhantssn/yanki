@@ -7,6 +7,7 @@ import { Avatar } from "./avatar";
 import { Portal } from "./portal";
 import { TagBadge } from "./name";
 import { ProfileEffect } from "./profile-effect";
+import { THEME_RE } from "@/lib/cosmetics";
 
 export type Presence = "online" | "idle" | "dnd" | "invisible" | "offline";
 export const presenceLabel: Record<Presence, string> = {
@@ -39,23 +40,25 @@ export function AvatarWithStatus({ name, seed, src, size, presence, ring, deco }
 export type Profile = {
   id: string; name: string; username: string | null; image?: string | null; tag?: string | null; bannerImage?: string | null; status: Presence; customStatus: string | null;
   bio: string | null; bannerColor: string | null; createdAt: number;
-  deco?: string | null; effect?: string | null; nameStyle?: string | null;
+  deco?: string | null; effect?: string | null; nameStyle?: string | null; theme?: string | null;
   relation?: "self" | "friend" | "incoming" | "outgoing" | "none";
 };
 
 /** Profil kartı (ayarlardaki önizleme ve üyeye tıklayınca açılan pencere aynı kartı kullanır). */
 export function ProfileCard({ p, actions }: { p: Profile; actions?: React.ReactNode }) {
+  const theme = p.theme && THEME_RE.test(p.theme) ? p.theme.split(",") : null;
   const banner = p.bannerImage
     ? { backgroundImage: `url(${p.bannerImage})`, backgroundSize: "cover", backgroundPosition: "center" }
     : p.bannerColor ? { background: `linear-gradient(135deg, ${p.bannerColor}, color-mix(in srgb, ${p.bannerColor} 55%, #05060f))` }
     : undefined;
   return (
-    <div className="glass-card relative w-full overflow-hidden rounded-3xl" data-profile={p.name}>
+    <div className={`relative w-full overflow-hidden rounded-3xl ${theme ? "border-2 border-white/15 shadow-2xl" : "glass-card"}`} data-profile={p.name} data-theme={p.theme ?? undefined}
+      style={theme ? { background: `linear-gradient(180deg, ${theme[0]}, ${theme[1]})` } : undefined}>
       <ProfileEffect effect={p.effect} />
-      <div className={`${p.bannerImage ? "h-32" : "h-24"} ${banner ? "" : "brand-gradient"}`} style={banner} data-banner={p.bannerImage ? "image" : "color"} />
-      <div className="relative z-[2] px-5 pb-5">
+      <div className={`${p.bannerImage ? "h-32" : "h-24"} ${banner || theme ? "" : "brand-gradient"}`} style={banner} data-banner={p.bannerImage ? "image" : "color"} />
+      <div className={`relative z-[2] flow-root px-5 pb-5 ${theme ? "bg-black/25" : ""}`}>
         <div className="-mt-11 mb-3">
-          <span className="inline-block rounded-full border-[6px] border-[#11142a]">
+          <span className="inline-block rounded-full border-[6px]" style={{ borderColor: theme ? `color-mix(in srgb, ${theme[0]} 45%, #0b0d1d)` : "#11142a" }}>
             <AvatarWithStatus name={p.name} seed={p.id} src={p.image} size={80} presence={p.status} deco={p.deco ?? null} />
           </span>
         </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState } from "react";
+import { isCustom } from "@/lib/cosmetics";
 
 // Kozmik palet: her renk bir yıldız/nebula tonu; beyaz harf hepsinde okunur.
 const palette = [
@@ -28,6 +29,15 @@ export function Avatar({ name, seed, src, size = 36, className = "", deco }: { n
   const d = deco === undefined ? (seed ? meta.get(seed)?.deco : undefined) : deco;
   const inner = <AvatarImg name={name} seed={seed} src={src ?? (seed ? meta.get(seed)?.image : undefined)} size={size} className={className} />;
   if (!d) return inner;
+  if (isCustom(d)) {
+    return (
+      <span className="relative inline-block shrink-0" data-deco="custom" style={{ width: size, height: size }}>
+        {inner}
+        {/* eslint-disable-next-line @next/next/no-img-element -- kişinin kendi yüklediği hareketli çerçeve */}
+        <img src={d} alt="" aria-hidden className="deco-img" />
+      </span>
+    );
+  }
   return (
     <span className={`deco deco-${d}`} data-deco={d} style={{ width: size, height: size, ["--t" as string]: `${Math.max(2, Math.round(size * 0.06))}px` }}>
       {inner}

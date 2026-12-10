@@ -39,6 +39,25 @@ async function register(b, opts, name) {
   ok(await wait(a, "[data-profile] [data-deco=alev]") && await wait(a, "[data-profile] [data-effect=alev]") && await wait(a, "[data-profile] [data-name-style=kozmik]"), "Önizleme kartında çerçeve, efekt ve ad stili görünüyor");
   await a.waitForTimeout(800);
   await a.screenshot({ path: D + "profil-susleri.png" });
+  // Hareketli avatar (GIF küçültülmeden yüklenir), kendi çerçeven, Cehennem efekti, profil teması
+  const gif = path.join(__dirname, "anim.gif");
+  await a.setInputFiles("input[aria-label='Resim yükle dosyası']", gif);
+  ok(await wait(a, "[data-profile] img[src^='/api/avatar/']"), "GIF profil resmi yüklendi");
+  const av = await a.getAttribute("[data-profile] img[src^='/api/avatar/']", "src");
+  const avType = await a.evaluate(async (u) => (await fetch(u)).headers.get("content-type"), av);
+  ok(avType === "image/gif", "Profil resmi hareketli GIF olarak kaldı: " + avType);
+  await a.setInputFiles("input[aria-label='Çerçeve dosyası']", gif);
+  ok(await wait(a, "[data-profile] [data-deco=custom] img.deco-img"), "Kendi yüklediğin çerçeve önizlemede");
+  await a.click("[aria-label='Efekt: Cehennem']");
+  ok(await a.waitForSelector("[data-profile] [data-effect=cehennem] svg filter", { state: "attached", timeout: 5000 }).then(() => true, () => false), "Cehennem efekti (türbülanslı alev) çiziliyor");
+  await a.click("[aria-label='Tema #ff3d00,#5a0b2a']");
+  ok(await wait(a, "[data-profile][data-theme='#ff3d00,#5a0b2a']"), "Profil teması önizlemede");
+  await a.waitForTimeout(1500);
+  await a.locator("[data-profile]").first().screenshot({ path: D + "profil-cehennem.png" });
+  ok((await api(a, "/api/me", "PATCH", { deco: "/api/media/deco-u-baskasi?v=1" })).status === 400, "Başkasının yüklediği çerçeve seçilemez");
+  await a.click("[aria-label='Çerçeve: Alev']");
+  await a.click("[aria-label='Efekt: Alevler']");
+  await a.click("[aria-label='Tema yok']");
   await a.click("[role=dialog][aria-label=Ayarlar] button:has-text('Kaydet')");
   await a.waitForTimeout(800);
   await a.click("[aria-label='Ayarları kapat']");

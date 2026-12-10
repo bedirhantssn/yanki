@@ -11,7 +11,7 @@ import { Avatar } from "../avatar";
 import { useRouter } from "next/navigation";
 import { uploadImage } from "@/lib/shrink";
 import { Portal } from "../portal";
-import { DECORATIONS, EFFECTS, NAME_STYLES } from "@/lib/cosmetics";
+import { DECORATIONS, EFFECTS, NAME_STYLES, THEMES, isCustom } from "@/lib/cosmetics";
 import { ProfileEffect } from "../profile-effect";
 
 const BANNERS = ["#4c8dff", "#9b5cff", "#e45cff", "#22b8d6", "#2bc48a", "#ff9f5c", "#ff5a7a", "#1f2440"];
@@ -413,11 +413,12 @@ function ProfileTab({ me }: { me: Me }) {
   const [deco, setDeco] = useState<string | null>(null);
   const [effect, setEffect] = useState<string | null>(null);
   const [nameStyle, setNameStyle] = useState<string | null>(null);
+  const [theme, setTheme] = useState<string | null>(null);
   useEffect(() => {
     let off = false;
     fetch(`/api/users/${me.id}`).then((r) => r.json()).then((d) => {
       if (off) return;
-      setBio(d.bio ?? ""); setTag(d.tag ?? ""); setBannerImage(d.bannerImage ?? null); setBanner(d.bannerColor); setCustom(d.customStatus ?? ""); setStatus(d.status); setCreated(d.createdAt); setDeco(d.deco ?? null); setEffect(d.effect ?? null); setNameStyle(d.nameStyle ?? null); setLoaded(true);
+      setBio(d.bio ?? ""); setTag(d.tag ?? ""); setBannerImage(d.bannerImage ?? null); setBanner(d.bannerColor); setCustom(d.customStatus ?? ""); setStatus(d.status); setCreated(d.createdAt); setDeco(d.deco ?? null); setEffect(d.effect ?? null); setNameStyle(d.nameStyle ?? null); setTheme(d.theme ?? null); setLoaded(true);
     }).catch(() => setLoaded(true));
     return () => { off = true; };
   }, [me.id]);
@@ -432,7 +433,7 @@ function ProfileTab({ me }: { me: Me }) {
           <Label>Profil afişi</Label>
           <ImagePick label="Afiş yükle" url="/api/me/banner" w={960} h={320} current={bannerImage} onDone={setBannerImage}
             onRemove={async () => { const r = await fetch("/api/me/banner", { method: "DELETE" }); if (r.ok) setBannerImage(null); }} />
-          <p className="mt-1 text-xs text-muted">Geniş bir resim seç (3:1). Afiş yoksa aşağıdaki renk kullanılır.</p>
+          <p className="mt-1 text-xs text-muted">Geniş bir resim seç (3:1). Hareketli GIF de olur (en fazla 2 MB). Afiş yoksa aşağıdaki renk kullanılır.</p>
         </div>
         <form
           className="space-y-5"
@@ -440,7 +441,7 @@ function ProfileTab({ me }: { me: Me }) {
             e.preventDefault();
             setState("saving");
             setErr(null);
-            const r = await fetch("/api/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ bio, bannerColor: banner, customStatus: custom, tag, deco, effect, nameStyle }) });
+            const r = await fetch("/api/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ bio, bannerColor: banner, customStatus: custom, tag, deco, effect, nameStyle, theme }) });
             if (!r.ok) setErr((await r.json().catch(() => ({}))).error ?? "Kaydedilemedi");
             else router.refresh();
             setState(r.ok ? "saved" : "idle");
@@ -468,7 +469,7 @@ function ProfileTab({ me }: { me: Me }) {
               <span className="text-sm text-muted">Adının yanında görünür (2–6 harf/rakam). Boş bırakırsan görünmez.</span>
             </div>
           </label>
-          <Cosmetics me={me} deco={deco} setDeco={setDeco} effect={effect} setEffect={setEffect} nameStyle={nameStyle} setNameStyle={setNameStyle} image={image} />
+          <Cosmetics me={me} theme={theme} setTheme={setTheme} deco={deco} setDeco={setDeco} effect={effect} setEffect={setEffect} nameStyle={nameStyle} setNameStyle={setNameStyle} image={image} />
           <label className="block"><Label>Özel durum</Label><input value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={80} placeholder="ör. Kod yazıyorum 🚀" className={inputCls} /></label>
           <label className="block">
             <Label>Hakkımda</Label>
@@ -481,7 +482,7 @@ function ProfileTab({ me }: { me: Me }) {
         </div>
         <div>
           <Label>Önizleme</Label>
-          <ProfileCard p={{ id: me.id, name: me.name, username: me.username, image, bannerImage, tag: tag || null, status, customStatus: custom || null, bio: bio || null, bannerColor: banner, createdAt: created, deco, effect, nameStyle }} />
+          <ProfileCard p={{ id: me.id, name: me.name, username: me.username, image, bannerImage, tag: tag || null, status, customStatus: custom || null, bio: bio || null, bannerColor: banner, createdAt: created, deco, effect, nameStyle, theme }} />
         </div>
       </div>
     </div>
@@ -489,7 +490,8 @@ function ProfileTab({ me }: { me: Me }) {
 }
 
 /** Profil süsleri: avatar çerçevesi, profil efekti, ad stili. Herkese ücretsiz. */
-function Cosmetics({ me, image, deco, setDeco, effect, setEffect, nameStyle, setNameStyle }: {
+function Cosmetics({ me, image, deco, setDeco, effect, setEffect, nameStyle, setNameStyle, theme, setTheme }: {
+  theme: string | null; setTheme: (v: string | null) => void;
   me: Me; image: string | null; deco: string | null; setDeco: (v: string | null) => void; effect: string | null; setEffect: (v: string | null) => void;
   nameStyle: string | null; setNameStyle: (v: string | null) => void;
 }) {
@@ -508,6 +510,7 @@ function Cosmetics({ me, image, deco, setDeco, effect, setEffect, nameStyle, set
         <Label>Avatar çerçevesi</Label>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-7">
           {none(deco === null, () => setDeco(null), "h-24")}
+          <CustomTile kind="deco" current={deco} onDone={setDeco} tile={tile} h="h-24" preview={(u) => <Avatar name={me.name} seed={me.id} src={image} size={40} deco={u} />} />
           {DECORATIONS.map((d) => (
             <button key={d.id} type="button" onClick={() => setDeco(d.id)} aria-pressed={deco === d.id} aria-label={`Çerçeve: ${d.label}`} className={`${tile(deco === d.id)} h-24`}>
               <Avatar name={me.name} seed={me.id} src={image} size={40} deco={d.id} />{d.label}
@@ -519,11 +522,28 @@ function Cosmetics({ me, image, deco, setDeco, effect, setEffect, nameStyle, set
         <Label>Profil efekti</Label>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {none(effect === null, () => setEffect(null), "h-28")}
+          <CustomTile kind="effect" current={effect} onDone={setEffect} tile={tile} h="h-28" preview={(u) => <ProfileEffect effect={u} />} />
           {EFFECTS.map((f) => (
             <button key={f.id} type="button" onClick={() => setEffect(f.id)} aria-pressed={effect === f.id} aria-label={`Efekt: ${f.label}`} className={`${tile(effect === f.id)} h-28 bg-[#0b0d1d] justify-end`}>
               <ProfileEffect effect={f.id} /><span className="relative z-[4]">{f.label}</span>
             </button>
           ))}
+        </div>
+      </div>
+      <div>
+        <Label>Profil teması</Label>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => setTheme(null)} aria-pressed={theme === null} aria-label="Tema yok" className={`${tile(theme === null)} h-14 w-14 p-0`}><X size={18} /></button>
+          {THEMES.map((t) => (
+            <button key={t} type="button" onClick={() => setTheme(t)} aria-pressed={theme === t} aria-label={`Tema ${t}`}
+              style={{ background: `linear-gradient(180deg, ${t.split(",")[0]}, ${t.split(",")[1]})` }}
+              className={`h-14 w-14 rounded-2xl border-2 ${theme === t ? "border-white" : "border-transparent"}`} />
+          ))}
+          <label className="flex h-14 items-center gap-2 rounded-2xl border border-border px-3 text-xs text-muted">
+            Özel
+            <input type="color" aria-label="Tema üst rengi" value={(theme ?? "#4c8dff,#9b5cff").split(",")[0]} onChange={(e) => setTheme(`${e.target.value},${(theme ?? "#4c8dff,#9b5cff").split(",")[1]}`)} className="h-7 w-8 cursor-pointer bg-transparent" />
+            <input type="color" aria-label="Tema alt rengi" value={(theme ?? "#4c8dff,#9b5cff").split(",")[1]} onChange={(e) => setTheme(`${(theme ?? "#4c8dff,#9b5cff").split(",")[0]},${e.target.value}`)} className="h-7 w-8 cursor-pointer bg-transparent" />
+          </label>
         </div>
       </div>
       <div>
@@ -537,6 +557,43 @@ function Cosmetics({ me, image, deco, setDeco, effect, setEffect, nameStyle, set
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** "Kendin yükle" kutucuğu: GIF / hareketli WebP / PNG çerçeve ya da efekt (≤ 2 MB). */
+function CustomTile({ kind, current, onDone, tile, h, preview }: {
+  kind: "deco" | "effect"; current: string | null; onDone: (u: string | null) => void; tile: (on: boolean) => string; h: string; preview: (u: string) => React.ReactNode;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [mine, setMine] = useState<string | null>(isCustom(current) ? current : null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const on = !!mine && current === mine;
+  return (
+    <div className="contents">
+      {mine && (
+        <button type="button" onClick={() => onDone(mine)} aria-pressed={on} aria-label={kind === "deco" ? "Çerçeve: Benimki" : "Efekt: Benimki"} className={`${tile(on)} ${h} ${kind === "effect" ? "justify-end bg-[#0b0d1d]" : ""}`}>
+          {preview(mine)}<span className="relative z-[4]">Benimki</span>
+        </button>
+      )}
+      <button type="button" disabled={busy} onClick={() => input.current?.click()} className={`${tile(false)} ${h} border-dashed`} title="GIF, hareketli WebP ya da PNG (en fazla 2 MB). Saydam arka planlı olursa en güzel görünür.">
+        {busy ? <Loader2 size={20} className="animate-spin" /> : <span className="text-2xl leading-none">＋</span>}
+        Kendin yükle
+        {error && <span role="alert" className="text-[10px] text-danger">{error}</span>}
+      </button>
+      <input ref={input} type="file" accept="image/gif,image/png,image/webp" className="hidden" aria-label={kind === "deco" ? "Çerçeve dosyası" : "Efekt dosyası"}
+        onChange={async (e) => {
+          const f = e.target.files?.[0]; e.target.value = "";
+          if (!f) return;
+          setError(null);
+          if (f.size > 2_000_000) { setError("En fazla 2 MB"); return; }
+          setBusy(true);
+          const r = await fetch(`/api/me/cosmetic/${kind}`, { method: "POST", headers: { "content-type": f.type }, body: f });
+          const d = await r.json().catch(() => ({}));
+          setBusy(false);
+          if (r.ok) { setMine(d.image); onDone(d.image); } else setError(d.error ?? "Yüklenemedi");
+        }} />
     </div>
   );
 }

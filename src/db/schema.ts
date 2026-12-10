@@ -21,6 +21,7 @@ export const user = pgTable("user", {
   avatarDecoration: text("avatar_decoration"), // avatar çerçevesi (lib/cosmetics.ts)
   profileEffect: text("profile_effect"),       // profil kartı efekti (alev, yıldız yağmuru…)
   nameStyle: text("name_style"),               // renkli/parlayan ad stili
+  profileTheme: text("profile_theme"),         // profil kartı teması "#üst,#alt"
   lastSeenAt: timestamp("last_seen_at"),        // çevrimiçi göstergesi (uygulama açıkken birkaç saniyede bir)                             // adın yanındaki etiket ("FQAN" gibi, 2–6 karakter)
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

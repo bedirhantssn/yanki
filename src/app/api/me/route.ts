@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getSession } from "@/lib/session";
 import { readJson } from "@/lib/room-access";
-import { DECORATIONS, EFFECTS, NAME_STYLES } from "@/lib/cosmetics";
+import { DECORATIONS, EFFECTS, NAME_STYLES, THEME_RE, customKey } from "@/lib/cosmetics";
 
 const STATUSES = new Set(["online", "idle", "dnd", "invisible"]);
 
@@ -19,7 +19,7 @@ export async function GET() {
 export async function PATCH(req: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Giriş yapmalısın" }, { status: 401 });
-  const b = await readJson<{ status: string; customStatus: string | null; bio: string | null; bannerColor: string | null; tag: string | null; deco: string | null; effect: string | null; nameStyle: string | null }>(req);
+  const b = await readJson<{ status: string; customStatus: string | null; bio: string | null; bannerColor: string | null; tag: string | null; deco: string | null; effect: string | null; nameStyle: string | null; theme: string | null }>(req);
   const set: Partial<typeof schema.user.$inferInsert> = {};
   if (b.status !== undefined) {
     if (typeof b.status !== "string" || !STATUSES.has(b.status)) return NextResponse.json({ error: "Geçersiz durum" }, { status: 400 });
@@ -39,12 +39,19 @@ export async function PATCH(req: Request) {
     set.tag = t || null;
   }
   // Profil süsleri: herkese açık, yalnızca listedeki kimlikler kabul edilir
-  const pick = (v: unknown, list: readonly { id: string }[]) => (v === null || v === "" ? null : list.some((x) => x.id === v) ? (v as string) : undefined);
-  for (const [key, col, list] of [["deco", "avatarDecoration", DECORATIONS], ["effect", "profileEffect", EFFECTS], ["nameStyle", "nameStyle", NAME_STYLES]] as const) {
+  // Kendi yüklediği çerçeve/efekt: yalnızca kendi medya adresi (/api/media/deco-u-<ben>?v=…)
+  const own = (v: unknown, kind: "deco" | "effect") => typeof v === "string" && new RegExp(`^/api/media/${customKey(kind, session.user.id)}\\?v=\\d+$`).test(v);
+  const pick = (v: unknown, list: readonly { id: string }[], kind?: "deco" | "effect") =>
+    v === null || v === "" ? null : list.some((x) => x.id === v) || (kind && own(v, kind)) ? (v as string) : undefined;
+  for (const [key, col, list, kind] of [["deco", "avatarDecoration", DECORATIONS, "deco"], ["effect", "profileEffect", EFFECTS, "effect"], ["nameStyle", "nameStyle", NAME_STYLES, undefined]] as const) {
     if (b[key] === undefined) continue;
-    const v = pick(b[key], list);
+    const v = pick(b[key], list, kind);
     if (v === undefined) return NextResponse.json({ error: "Geçersiz süs" }, { status: 400 });
     set[col] = v;
+  }
+  if (b.theme !== undefined) {
+    if (b.theme !== null && !THEME_RE.test(String(b.theme))) return NextResponse.json({ error: "Geçersiz tema" }, { status: 400 });
+    set.profileTheme = b.theme;
   }
   if (!Object.keys(set).length) return NextResponse.json({ error: "Değişiklik yok" }, { status: 400 });
   await db.update(schema.user).set({ ...set, updatedAt: new Date() }).where(eq(schema.user.id, session.user.id));

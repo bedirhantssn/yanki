@@ -11,9 +11,23 @@ export async function shrinkImage(file: File, w: number, h: number, quality = 0.
   return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("Resim işlenemedi"))), "image/webp", quality));
 }
 
-/** Küçült ve yükle; sunucunun döndürdüğü adresi ver. */
+/** GIF ya da hareketli WebP/PNG mi? (Hareketliler küçültülmeden gönderilir, yoksa hareket kaybolur.) */
+export async function isAnimated(file: File) {
+  if (file.type === "image/gif") return true;
+  if (file.type !== "image/webp" && file.type !== "image/png") return false;
+  const head = new TextDecoder("latin1").decode(await file.slice(0, 4096).arrayBuffer());
+  return file.type === "image/webp" ? head.includes("ANIM") : head.slice(0, Math.max(0, head.indexOf("IDAT")) || 4096).includes("acTL");
+}
+
+export const ANIMATED_MAX = 2_000_000;
+
+/** Küçült ve yükle; sunucunun döndürdüğü adresi ver. Hareketli resim (≤ 2 MB) olduğu gibi yüklenir. */
 export async function uploadImage(url: string, file: File, w: number, h: number) {
-  const blob = await shrinkImage(file, w, h);
+  let blob: Blob;
+  if (await isAnimated(file)) {
+    if (file.size > ANIMATED_MAX) throw new Error("Hareketli resim en fazla 2 MB olabilir");
+    blob = file;
+  } else blob = await shrinkImage(file, w, h);
   const r = await fetch(url, { method: "POST", headers: { "content-type": blob.type }, body: blob });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error ?? "Yüklenemedi");
