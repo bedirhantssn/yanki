@@ -6,20 +6,12 @@ import { getRoomByCode } from "@/lib/rooms";
 import { broadcastChat, verifyParticipant } from "@/lib/livekit";
 import { broadcast, mediaMode, peerFromToken } from "@/lib/p2p";
 import type { ChatMessage } from "@/lib/chat-types";
+import { rateLimited } from "@/lib/rate-limit";
 
 
 const MAX_LEN = 1000;
 const HISTORY = 100;
 
-/** Basit hız sınırı: kimlik başına 10 saniyede en fazla 8 mesaj (tek sunucu için yeterli). */
-const recent = new Map<string, number[]>();
-function rateLimited(identity: string) {
-  const now = Date.now();
-  const list = (recent.get(identity) ?? []).filter((t) => now - t < 10_000);
-  list.push(now);
-  recent.set(identity, list);
-  return list.length > 8;
-}
 
 function bearer(req: Request) {
   const h = req.headers.get("authorization") ?? "";
@@ -69,7 +61,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/me
   const body = (await req.json().catch(() => ({}))) as { text?: unknown };
   const text = typeof body.text === "string" ? body.text.trim().slice(0, MAX_LEN) : "";
   if (!text) return NextResponse.json({ error: "Boş mesaj" }, { status: 400 });
-  if (rateLimited(a.who.identity)) return NextResponse.json({ error: "Çok hızlı mesaj gönderiyorsun" }, { status: 429 });
+  // Kimlik başına 10 saniyede en fazla 8 mesaj
+  if (await rateLimited(`chat:${a.who.identity}`, 8, 10)) return NextResponse.json({ error: "Çok hızlı mesaj gönderiyorsun" }, { status: 429 });
 
   const msg: ChatMessage = { id: randomUUID(), identity: a.who.identity, name: a.who.name, text, ts: Date.now() };
   if (a.room.persistent) {

@@ -4,6 +4,7 @@ import { getSession } from "@/lib/session";
 import { getJoinRequest, getRoomByCode } from "@/lib/rooms";
 import { createToken, livekitUrl, type Role } from "@/lib/livekit";
 import { createPeer, iceServers, mediaMode } from "@/lib/p2p";
+import { clientIp, rateLimited } from "@/lib/rate-limit";
 
 /**
  * Odaya katılım anahtarı üretir.
@@ -15,6 +16,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/to
   const room = await getRoomByCode(code);
   if (!room) return NextResponse.json({ error: "Oda bulunamadı" }, { status: 404 });
 
+  // IP başına dakikada 30 katılım (sayfa yenilemeleri için bol)
+  if (await rateLimited(`join:${clientIp(req)}`, 30, 60)) {
+    return NextResponse.json({ error: "Çok fazla deneme yaptın, biraz bekle" }, { status: 429 });
+  }
   const session = await getSession();
   const body = (await req.json().catch(() => ({}))) as { name?: unknown; requestId?: unknown };
   const isOwner = session?.user.id === room.ownerId;

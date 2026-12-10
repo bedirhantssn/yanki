@@ -30,8 +30,8 @@ const ok = (c, m) => { console.log((c ? "GEÇTİ " : "KALDI ") + m); if (!c) fai
   // ── Kayıt + kalıcı oda
   const p = await (await b.newContext(ctxOpts)).newPage();
   await p.goto(BASE + "/kayit");
-  await p.fill("input[name=name]", "Emre Metin"); await p.fill("input[name=username]", "emre");
-  await p.fill("input[name=email]", "emre@example.com"); await p.fill("input[name=password]", "gizlisifre123");
+  await p.fill("input[name=name]", "Emre Metin"); const uu = "f" + Date.now().toString(36); await p.fill("input[name=username]", uu);
+  await p.fill("input[name=email]", uu + "@example.com"); await p.fill("input[name=password]", "gizlisifre123");
   await p.click("button:has-text('Kayıt ol')");
   await p.waitForURL(BASE + "/"); await p.waitForSelector("text=Odalarım");
   ok(await p.isVisible("text=Henüz kalıcı odan yok"), "Girişten sonra boş Odalarım listesi görünüyor");

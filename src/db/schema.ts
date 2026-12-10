@@ -1,5 +1,5 @@
 import {
-  pgTable, text, timestamp, boolean, pgEnum, primaryKey, index, jsonb, bigserial,
+  pgTable, text, timestamp, boolean, pgEnum, primaryKey, index, jsonb, bigserial, bigint, integer,
 } from "drizzle-orm/pg-core";
 
 // ── Kimlik doğrulama tabloları (Better Auth'un beklediği yapı) ─────────────
@@ -125,3 +125,21 @@ export const roomSignal = pgTable("room_signal", {
   data: jsonb("data"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("room_signal_room_idx").on(t.roomId, t.id)]);
+
+// ── Hız sınırı ───────────────────────────────────────────────────────────────
+// Vercel'de her istek farklı bir sunucuda çalışabilir; sayaçlar bu yüzden bellekte değil veritabanında.
+
+/** Better Auth'un giriş/kayıt denemeleri için kullandığı tablo (rateLimit.storage = "database"). */
+export const rateLimit = pgTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
+/** Uygulamanın kendi sayaçları (sohbet, katılma, oda açma): sabit pencere. */
+export const appRateLimit = pgTable("app_rate_limit", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  windowStart: timestamp("window_start").notNull(),
+});

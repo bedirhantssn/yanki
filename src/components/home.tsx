@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   Video, Keyboard, Plus, Link2, Radio, Users, Check, Trash2, ChevronDown, Zap, CalendarPlus, X, Globe, ShieldCheck,
@@ -15,6 +15,7 @@ export type RoomCard = { id: string; code: string; name: string; kind: "meeting"
 
 export function Home({ me, rooms }: { me: Me | null; rooms: RoomCard[] }) {
   const [creating, setCreating] = useState(false);
+  const tooMany = useSyncExternalStore(() => () => {}, () => new URLSearchParams(location.search).get("hata") === "cok-oda", () => false);
 
   return (
     <div className="relative min-h-full overflow-hidden">
@@ -28,6 +29,11 @@ export function Home({ me, rooms }: { me: Me | null; rooms: RoomCard[] }) {
         </div>
       </header>
 
+      {tooMany && (
+        <p role="alert" className="relative mx-auto mt-2 max-w-6xl rounded-xl bg-warning/15 px-4 py-2 text-sm text-warning">
+          Kısa sürede çok fazla oda oluşturdun. Biraz sonra tekrar dene ya da &quot;Odalarım&quot;daki bir odayı kullan.
+        </p>
+      )}
       <main className="relative mx-auto grid max-w-6xl items-center gap-12 px-6 pb-16 pt-10 lg:grid-cols-2 lg:pt-20">
         <section>
           <h1 className="text-4xl font-bold leading-tight tracking-tight sm:text-5xl">

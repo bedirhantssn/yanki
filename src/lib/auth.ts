@@ -21,8 +21,12 @@ export const auth = betterAuth({
       session: schema.session,
       account: schema.account,
       verification: schema.verification,
+      rateLimit: schema.rateLimit,
     },
   }),
+  // Giriş/kayıt/şifre sıfırlama denemelerine sınır. Sayaçlar veritabanında: Vercel'de istekler
+  // farklı sunuculara düşse de sınır tutar. (Better Auth'un varsayılan kuralları: ör. girişte 10 sn'de 3 deneme.)
+  rateLimit: { enabled: process.env.NODE_ENV === "production", storage: "database", window: 60, max: 100 },
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
