@@ -18,6 +18,9 @@ export const user = pgTable("user", {
   bannerColor: text("banner_color"),            // profil afişinin rengi (#rrggbb)
   bannerImage: text("banner_image"),            // profil afişi resmi (/api/media/…)
   tag: text("tag"),
+  avatarDecoration: text("avatar_decoration"), // avatar çerçevesi (lib/cosmetics.ts)
+  profileEffect: text("profile_effect"),       // profil kartı efekti (alev, yıldız yağmuru…)
+  nameStyle: text("name_style"),               // renkli/parlayan ad stili
   lastSeenAt: timestamp("last_seen_at"),        // çevrimiçi göstergesi (uygulama açıkken birkaç saniyede bir)                             // adın yanındaki etiket ("FQAN" gibi, 2–6 karakter)
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

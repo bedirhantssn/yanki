@@ -19,12 +19,23 @@ export const initials = (name: string) =>
  * Kullanıcı kimliği → profil resmi, etiket ve rol rengi. Evren/ana ekran bildiği kişileri buraya koyar;
  * böylece mesajlar, ses kanalı listesi ve görüşme kutucukları bunları ayrıca sormadan gösterir.
  */
-export type PersonMeta = { image?: string | null; tag?: string | null; color?: string | null };
+export type PersonMeta = { image?: string | null; tag?: string | null; color?: string | null; deco?: string | null; nameStyle?: string | null };
 export const PeopleMeta = createContext<Map<string, PersonMeta>>(new Map());
 
-export function Avatar({ name, seed, src, size = 36, className = "" }: { name: string; seed?: string; src?: string | null; size?: number; className?: string }) {
+/** Avatar; kişinin avatar çerçevesi varsa (deco ya da PeopleMeta) etrafına çizilir. deco={null} çerçeveyi kapatır. */
+export function Avatar({ name, seed, src, size = 36, className = "", deco }: { name: string; seed?: string; src?: string | null; size?: number; className?: string; deco?: string | null }) {
   const meta = useContext(PeopleMeta);
-  const url = src ?? (seed ? meta.get(seed)?.image : undefined);
+  const d = deco === undefined ? (seed ? meta.get(seed)?.deco : undefined) : deco;
+  const inner = <AvatarImg name={name} seed={seed} src={src ?? (seed ? meta.get(seed)?.image : undefined)} size={size} className={className} />;
+  if (!d) return inner;
+  return (
+    <span className={`deco deco-${d}`} data-deco={d} style={{ width: size, height: size, ["--t" as string]: `${Math.max(2, Math.round(size * 0.06))}px` }}>
+      {inner}
+    </span>
+  );
+}
+
+function AvatarImg({ name, seed, src: url, size, className }: { name: string; seed?: string; src?: string | null; size: number; className: string }) {
   const [broken, setBroken] = useState<string | null>(null);
   if (url && broken !== url) {
     return (

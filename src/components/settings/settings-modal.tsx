@@ -11,6 +11,8 @@ import { Avatar } from "../avatar";
 import { useRouter } from "next/navigation";
 import { uploadImage } from "@/lib/shrink";
 import { Portal } from "../portal";
+import { DECORATIONS, EFFECTS, NAME_STYLES } from "@/lib/cosmetics";
+import { ProfileEffect } from "../profile-effect";
 
 const BANNERS = ["#4c8dff", "#9b5cff", "#e45cff", "#22b8d6", "#2bc48a", "#ff9f5c", "#ff5a7a", "#1f2440"];
 
@@ -30,7 +32,7 @@ export function SettingsModal({ me, initialTab = "account", onClose, onSaved }: 
 
   const nav: { id: SettingsTab; label: string; icon: React.ReactNode; group: string; keys: string }[] = [
     { id: "account", label: "Hesabım", icon: <UserRound size={18} />, group: "Kullanıcı ayarları", keys: "hesap kullanıcı adı e-posta şifre güvenlik cihaz oturum" },
-    { id: "profile", label: "Profiller", icon: <Palette size={18} />, group: "Kullanıcı ayarları", keys: "profil resim afiş etiket hakkımda durum" },
+    { id: "profile", label: "Profiller", icon: <Palette size={18} />, group: "Kullanıcı ayarları", keys: "profil resim afiş etiket hakkımda durum süs efekt çerçeve alev nitro" },
     { id: "notify", label: "Bildirimler", icon: <Bell size={18} />, group: "Kullanıcı ayarları", keys: "bildirim ses masaüstü" },
     { id: "av", label: "Ses ve Görüntü", icon: <Mic size={18} />, group: "Uygulama ayarları", keys: "mikrofon hoparlör kamera ses görüntü bulanık" },
     { id: "look", label: "Görünüm", icon: <Monitor size={18} />, group: "Uygulama ayarları", keys: "tema koyu açık arka plan" },
@@ -408,11 +410,14 @@ function ProfileTab({ me }: { me: Me }) {
   const [status, setStatus] = useState<Presence>("online");
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [created, setCreated] = useState(0);
+  const [deco, setDeco] = useState<string | null>(null);
+  const [effect, setEffect] = useState<string | null>(null);
+  const [nameStyle, setNameStyle] = useState<string | null>(null);
   useEffect(() => {
     let off = false;
     fetch(`/api/users/${me.id}`).then((r) => r.json()).then((d) => {
       if (off) return;
-      setBio(d.bio ?? ""); setTag(d.tag ?? ""); setBannerImage(d.bannerImage ?? null); setBanner(d.bannerColor); setCustom(d.customStatus ?? ""); setStatus(d.status); setCreated(d.createdAt); setLoaded(true);
+      setBio(d.bio ?? ""); setTag(d.tag ?? ""); setBannerImage(d.bannerImage ?? null); setBanner(d.bannerColor); setCustom(d.customStatus ?? ""); setStatus(d.status); setCreated(d.createdAt); setDeco(d.deco ?? null); setEffect(d.effect ?? null); setNameStyle(d.nameStyle ?? null); setLoaded(true);
     }).catch(() => setLoaded(true));
     return () => { off = true; };
   }, [me.id]);
@@ -435,7 +440,7 @@ function ProfileTab({ me }: { me: Me }) {
             e.preventDefault();
             setState("saving");
             setErr(null);
-            const r = await fetch("/api/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ bio, bannerColor: banner, customStatus: custom, tag }) });
+            const r = await fetch("/api/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ bio, bannerColor: banner, customStatus: custom, tag, deco, effect, nameStyle }) });
             if (!r.ok) setErr((await r.json().catch(() => ({}))).error ?? "Kaydedilemedi");
             else router.refresh();
             setState(r.ok ? "saved" : "idle");
@@ -463,6 +468,7 @@ function ProfileTab({ me }: { me: Me }) {
               <span className="text-sm text-muted">Adının yanında görünür (2–6 harf/rakam). Boş bırakırsan görünmez.</span>
             </div>
           </label>
+          <Cosmetics me={me} deco={deco} setDeco={setDeco} effect={effect} setEffect={setEffect} nameStyle={nameStyle} setNameStyle={setNameStyle} image={image} />
           <label className="block"><Label>Özel durum</Label><input value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={80} placeholder="ör. Kod yazıyorum 🚀" className={inputCls} /></label>
           <label className="block">
             <Label>Hakkımda</Label>
@@ -475,7 +481,60 @@ function ProfileTab({ me }: { me: Me }) {
         </div>
         <div>
           <Label>Önizleme</Label>
-          <ProfileCard p={{ id: me.id, name: me.name, username: me.username, image, bannerImage, tag: tag || null, status, customStatus: custom || null, bio: bio || null, bannerColor: banner, createdAt: created }} />
+          <ProfileCard p={{ id: me.id, name: me.name, username: me.username, image, bannerImage, tag: tag || null, status, customStatus: custom || null, bio: bio || null, bannerColor: banner, createdAt: created, deco, effect, nameStyle }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Profil süsleri: avatar çerçevesi, profil efekti, ad stili. Herkese ücretsiz. */
+function Cosmetics({ me, image, deco, setDeco, effect, setEffect, nameStyle, setNameStyle }: {
+  me: Me; image: string | null; deco: string | null; setDeco: (v: string | null) => void; effect: string | null; setEffect: (v: string | null) => void;
+  nameStyle: string | null; setNameStyle: (v: string | null) => void;
+}) {
+  const tile = (on: boolean) => `relative flex flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl border p-3 text-xs font-medium transition-colors ${on ? "border-primary bg-primary/15 text-text" : "border-border bg-surface-2/60 text-muted hover:border-primary/50 hover:text-text"}`;
+  const none = (on: boolean, set: () => void, h: string) => (
+    <button type="button" onClick={set} aria-pressed={on} className={`${tile(on)} ${h}`}><X size={22} />Yok</button>
+  );
+  return (
+    <div className="space-y-5 rounded-3xl border border-primary/30 bg-gradient-to-br from-[#4c8dff14] via-[#9b5cff14] to-transparent p-4">
+      <div className="flex items-center gap-2">
+        <span className="brand-gradient rounded-lg px-2 py-0.5 text-[11px] font-bold text-white">✦ ÜCRETSİZ</span>
+        <span className="font-semibold">Profil Süsleri</span>
+        <span className="text-xs text-muted">— herkes kullanabilir</span>
+      </div>
+      <div>
+        <Label>Avatar çerçevesi</Label>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+          {none(deco === null, () => setDeco(null), "h-24")}
+          {DECORATIONS.map((d) => (
+            <button key={d.id} type="button" onClick={() => setDeco(d.id)} aria-pressed={deco === d.id} aria-label={`Çerçeve: ${d.label}`} className={`${tile(deco === d.id)} h-24`}>
+              <Avatar name={me.name} seed={me.id} src={image} size={40} deco={d.id} />{d.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <Label>Profil efekti</Label>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {none(effect === null, () => setEffect(null), "h-28")}
+          {EFFECTS.map((f) => (
+            <button key={f.id} type="button" onClick={() => setEffect(f.id)} aria-pressed={effect === f.id} aria-label={`Efekt: ${f.label}`} className={`${tile(effect === f.id)} h-28 bg-[#0b0d1d] justify-end`}>
+              <ProfileEffect effect={f.id} /><span className="relative z-[4]">{f.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <Label>Ad stili</Label>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {none(nameStyle === null, () => setNameStyle(null), "h-16")}
+          {NAME_STYLES.map((n) => (
+            <button key={n.id} type="button" onClick={() => setNameStyle(n.id)} aria-pressed={nameStyle === n.id} aria-label={`Ad stili: ${n.label}`} className={`${tile(nameStyle === n.id)} h-16`}>
+              <span className={`ns ns-${n.id} inline-block max-w-full py-0.5 text-base font-bold leading-tight`}>{me.name.split(" ")[0]}</span>{n.label}
+            </button>
+          ))}
         </div>
       </div>
     </div>

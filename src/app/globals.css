@@ -193,3 +193,68 @@ body::before {
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 8px; }
 ::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* ───────── Profil süsleri (herkese ücretsiz) ───────── */
+/* Avatar çerçeveleri: .deco sarmalayıcısı, ::before halka, ::after ek parıltı */
+.deco { position: relative; display: inline-block; flex-shrink: 0; border-radius: 9999px; }
+.deco::before, .deco::after { content: ""; position: absolute; border-radius: 9999px; pointer-events: none; }
+.deco::before {
+  inset: calc(var(--t) * -1.6);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--t)), #000 calc(100% - var(--t) + 0.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--t)), #000 calc(100% - var(--t) + 0.5px));
+}
+.deco-nebula::before { background: conic-gradient(#4c8dff, #9b5cff, #e45cff, #22b8d6, #4c8dff); animation: deco-spin 4s linear infinite; }
+.deco-nebula::after { inset: calc(var(--t) * -1.6); box-shadow: 0 0 calc(var(--t) * 3) #9b5cff88; }
+.deco-alev::before { background: conic-gradient(from 180deg, #ff3d00, #ffb300, #ff6d00, #ff1744, #ffb300, #ff3d00); animation: deco-spin 2.5s linear infinite; }
+.deco-alev::after { inset: calc(var(--t) * -1.6); animation: deco-flicker 1.2s ease-in-out infinite; }
+.deco-yorunge::before { background: repeating-conic-gradient(#9fb6ff 0 8deg, transparent 8deg 16deg); opacity: .8; animation: deco-spin 12s linear infinite; }
+.deco-yorunge::after {
+  width: calc(var(--t) * 2.6); height: calc(var(--t) * 2.6); top: 50%; left: 50%; margin: calc(var(--t) * -1.3);
+  background: radial-gradient(circle, #fff, #4c8dff 60%, transparent 70%);
+  animation: deco-orbit 3s linear infinite; --r: calc(50% + var(--t) * 0.8);
+}
+.deco-buz::before { background: conic-gradient(#e0f7ff, #6fd3ff, #b9e8ff, #ffffff, #6fd3ff, #e0f7ff); animation: deco-spin 6s linear infinite; }
+.deco-buz::after { inset: calc(var(--t) * -1.6); box-shadow: 0 0 calc(var(--t) * 3) #8fe3ff99, inset 0 0 calc(var(--t) * 2) #c9f2ff66; }
+.deco-neon::before { background: conic-gradient(#ff2bd6, #2bf0ff, #ff2bd6); }
+.deco-neon::after { inset: calc(var(--t) * -1.6); animation: deco-neon 1.6s ease-in-out infinite; }
+.deco-altin::before { background: conic-gradient(#b8860b, #ffe17a, #fff6c9, #d4a017, #ffe17a, #b8860b); animation: deco-spin 5s linear infinite; }
+.deco-altin::after { inset: calc(var(--t) * -1.6); box-shadow: 0 0 calc(var(--t) * 2.5) #ffd54a88; }
+@keyframes deco-spin { to { transform: rotate(360deg); } }
+@keyframes deco-orbit { from { transform: rotate(0deg) translateX(var(--r)) rotate(0deg); } to { transform: rotate(360deg) translateX(var(--r)) rotate(-360deg); } }
+@keyframes deco-flicker { 0%, 100% { box-shadow: 0 0 calc(var(--t) * 2) #ff6d00aa, 0 calc(var(--t) * -1) calc(var(--t) * 4) #ff3d0066; } 50% { box-shadow: 0 0 calc(var(--t) * 3.5) #ffb300cc, 0 calc(var(--t) * -2) calc(var(--t) * 6) #ff174488; } }
+@keyframes deco-neon { 0%, 100% { box-shadow: 0 0 calc(var(--t) * 2) #ff2bd6, 0 0 calc(var(--t) * 4) #2bf0ff66; } 50% { box-shadow: 0 0 calc(var(--t) * 4) #2bf0ff, 0 0 calc(var(--t) * 7) #ff2bd666; } }
+
+/* Profil efektleri: kartın üstüne binen, tıklamayı engellemeyen katman */
+.fx { container-type: size; position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; border-radius: inherit; }
+.fx i { position: absolute; display: block; font-style: normal; will-change: transform, opacity; }
+.fx-alev { background: radial-gradient(120% 40% at 50% 108%, #ff3d0088, #ff6d0033 50%, transparent 75%), radial-gradient(60% 30% at 15% 0%, #ff3d0033, transparent 70%); }
+.fx-alev i { bottom: -30px; width: calc(var(--s) * 1.5); height: calc(var(--s) * 2.6); border-radius: 50% 50% 45% 45%; filter: blur(3px);
+  background: radial-gradient(circle at 50% 70%, #fff3b0, #ffb300 35%, #ff3d00 70%, transparent 75%); animation: fx-rise var(--d) ease-in infinite; mix-blend-mode: screen; }
+.fx-kivilcim i { bottom: -6px; width: 3px; height: 3px; border-radius: 9999px; background: #ffd54a; box-shadow: 0 0 6px 2px #ffb300; animation: fx-rise var(--d) linear infinite; }
+.fx-kalp i { bottom: -24px; color: #ff5a9a; font-size: var(--s); text-shadow: 0 0 8px #ff2b7a99; animation: fx-rise var(--d) ease-in-out infinite; }
+.fx-kar i { top: -10px; width: calc(var(--s) / 3); height: calc(var(--s) / 3); border-radius: 9999px; background: #fff; opacity: .85; box-shadow: 0 0 4px #fff; animation: fx-fall var(--d) linear infinite; }
+.fx-yildiz i { top: -10px; width: 2px; height: calc(var(--s) * 3); border-radius: 2px; background: linear-gradient(#fff, #9fb6ff 40%, transparent);
+  transform: rotate(25deg); animation: fx-shoot var(--d) linear infinite; opacity: 0; }
+.fx-yildiz i:nth-child(even) { width: 2px; height: 2px; top: var(--y); background: #fff; box-shadow: 0 0 6px #fff; animation: fx-twinkle var(--d) ease-in-out infinite; }
+.fx-aurora::before, .fx-aurora::after { content: ""; position: absolute; width: 140%; height: 55%; left: -20%; top: -10%; filter: blur(28px); opacity: .55; mix-blend-mode: screen;
+  background: linear-gradient(90deg, #2bf0a0, #22b8d6, #9b5cff, #2bf0a0); animation: fx-aurora 9s ease-in-out infinite alternate; }
+.fx-aurora::after { top: 10%; opacity: .35; animation-duration: 13s; animation-direction: alternate-reverse; }
+@keyframes fx-rise { 0% { transform: translateY(0) translateX(0) scale(1); opacity: 0; } 10% { opacity: 1; } 100% { transform: translateY(-110cqh) translateX(var(--x)) scale(.4); opacity: 0; } }
+@keyframes fx-fall { 0% { transform: translateY(0) translateX(0); } 100% { transform: translateY(110cqh) translateX(var(--x)); } }
+@keyframes fx-shoot { 0% { transform: translate(0, 0) rotate(25deg); opacity: 0; } 5% { opacity: 1; } 30%, 100% { transform: translate(-60cqw, 80cqh) rotate(25deg); opacity: 0; } }
+@keyframes fx-twinkle { 0%, 100% { opacity: .1; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.3); } }
+@keyframes fx-aurora { from { transform: translateX(-12%) skewY(-6deg); } to { transform: translateX(12%) skewY(6deg); } }
+
+/* Ad stilleri */
+.ns { padding-bottom: .08em; background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: ns-pan 4s linear infinite; }
+.ns-kozmik { background-image: linear-gradient(90deg, #4c8dff, #9b5cff, #e45cff, #4c8dff); }
+.ns-alev { background-image: linear-gradient(90deg, #ff3d00, #ffb300, #ff1744, #ff3d00); }
+.ns-okyanus { background-image: linear-gradient(90deg, #22b8d6, #2bf0a0, #4c8dff, #22b8d6); }
+.ns-altin { background-image: linear-gradient(90deg, #b8860b, #ffe17a, #fff6c9, #d4a017, #b8860b); }
+.ns-gokkusagi { background-image: linear-gradient(90deg, #ff5a5a, #ffb35a, #fff05a, #5aff8a, #5ac8ff, #b05aff, #ff5a5a); }
+.ns-neon { color: #ffd9f6 !important; text-shadow: 0 0 4px #ff2bd6, 0 0 10px #ff2bd6aa; animation: none; }
+@keyframes ns-pan { to { background-position: 200% center; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .deco::before, .deco::after, .fx i, .fx::before, .fx::after, .ns { animation: none; }
+}

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Avatar } from "./avatar";
 import { Portal } from "./portal";
 import { TagBadge } from "./name";
+import { ProfileEffect } from "./profile-effect";
 
 export type Presence = "online" | "idle" | "dnd" | "invisible" | "offline";
 export const presenceLabel: Record<Presence, string> = {
@@ -26,10 +27,10 @@ export function StatusDot({ presence, size = 12, ring = "#11142a" }: { presence:
   return <span className={`block rounded-full border-2 ${color}`} style={style} aria-label={presenceLabel[presence]} />;
 }
 
-export function AvatarWithStatus({ name, seed, src, size, presence, ring }: { name: string; seed: string; src?: string | null; size: number; presence: Presence; ring?: string }) {
+export function AvatarWithStatus({ name, seed, src, size, presence, ring, deco }: { name: string; seed: string; src?: string | null; size: number; presence: Presence; ring?: string; deco?: string | null }) {
   return (
     <span className="relative inline-block shrink-0">
-      <Avatar name={name} seed={seed} src={src} size={size} />
+      <Avatar name={name} seed={seed} src={src} size={size} deco={deco} />
       <span className="absolute -bottom-0.5 -right-0.5"><StatusDot presence={presence} size={Math.max(10, Math.round(size * 0.32))} ring={ring} /></span>
     </span>
   );
@@ -38,6 +39,7 @@ export function AvatarWithStatus({ name, seed, src, size, presence, ring }: { na
 export type Profile = {
   id: string; name: string; username: string | null; image?: string | null; tag?: string | null; bannerImage?: string | null; status: Presence; customStatus: string | null;
   bio: string | null; bannerColor: string | null; createdAt: number;
+  deco?: string | null; effect?: string | null; nameStyle?: string | null;
   relation?: "self" | "friend" | "incoming" | "outgoing" | "none";
 };
 
@@ -48,16 +50,17 @@ export function ProfileCard({ p, actions }: { p: Profile; actions?: React.ReactN
     : p.bannerColor ? { background: `linear-gradient(135deg, ${p.bannerColor}, color-mix(in srgb, ${p.bannerColor} 55%, #05060f))` }
     : undefined;
   return (
-    <div className="glass-card w-full overflow-hidden rounded-3xl" data-profile={p.name}>
+    <div className="glass-card relative w-full overflow-hidden rounded-3xl" data-profile={p.name}>
+      <ProfileEffect effect={p.effect} />
       <div className={`${p.bannerImage ? "h-32" : "h-24"} ${banner ? "" : "brand-gradient"}`} style={banner} data-banner={p.bannerImage ? "image" : "color"} />
-      <div className="px-5 pb-5">
+      <div className="relative z-[2] px-5 pb-5">
         <div className="-mt-11 mb-3">
           <span className="inline-block rounded-full border-[6px] border-[#11142a]">
-            <AvatarWithStatus name={p.name} seed={p.id} src={p.image} size={80} presence={p.status} />
+            <AvatarWithStatus name={p.name} seed={p.id} src={p.image} size={80} presence={p.status} deco={p.deco ?? null} />
           </span>
         </div>
         {actions && <div className="-mt-12 mb-4 flex justify-end gap-2">{actions}</div>}
-        <h3 className="flex items-center text-xl font-bold tracking-tight">{p.name}<TagBadge tag={p.tag} /></h3>
+        <h3 className="flex items-center text-xl font-bold tracking-tight"><span className={p.nameStyle ? `ns ns-${p.nameStyle}` : ""} data-name-style={p.nameStyle ?? undefined}>{p.name}</span><TagBadge tag={p.tag} /></h3>
         {p.username && <p className="text-sm text-muted">@{p.username}</p>}
         {p.customStatus && <p className="mt-2 rounded-xl bg-surface-2 px-3 py-2 text-sm">{p.customStatus}</p>}
         <div className="mt-4 space-y-3 rounded-2xl bg-black/20 p-4 text-sm">

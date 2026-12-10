@@ -16,10 +16,10 @@ import { TextChannel } from "../space/text-channel";
 import { UserMenuProvider, useUserMenu } from "../user-context-menu";
 import { openSwitcher } from "../app/quick-switcher";
 
-type Friend = { id: string; name: string; username: string | null; image: string | null; tag: string | null; status: string; customStatus: string | null; online?: boolean };
+type Friend = { id: string; name: string; username: string | null; image: string | null; tag: string | null; deco?: string | null; nameStyle?: string | null; status: string; customStatus: string | null; online?: boolean };
 type HomeState = {
   friends: Friend[]; incoming: Friend[]; outgoing: Friend[];
-  dms: { id: string; unread?: boolean; user: { id: string; name: string; image: string | null; tag: string | null } }[];
+  dms: { id: string; unread?: boolean; user: { id: string; name: string; image: string | null; tag: string | null; deco?: string | null; nameStyle?: string | null } }[];
   unreadSpaces?: string[];
   active: { userId: string; place: string }[];
   calls: { dmId: string; userId: string; name: string }[];
@@ -53,11 +53,11 @@ export function HomeApp({ spaces, me }: { spaces: SpaceSummary[]; me: Me }) {
 
   const meta = useMemo(() => {
     const m = new Map<string, PersonMeta>();
-    for (const f of [...state.friends, ...state.incoming, ...state.outgoing]) m.set(f.id, { image: f.image, tag: f.tag });
-    for (const d of state.dms) m.set(d.user.id, { image: d.user.image, tag: d.user.tag });
-    m.set(me.id, { ...m.get(me.id), image: me.image });
+    for (const f of [...state.friends, ...state.incoming, ...state.outgoing]) m.set(f.id, { image: f.image, tag: f.tag, deco: f.deco, nameStyle: f.nameStyle });
+    for (const d of state.dms) m.set(d.user.id, { image: d.user.image, tag: d.user.tag, deco: d.user.deco, nameStyle: d.user.nameStyle });
+    m.set(me.id, { ...m.get(me.id), image: me.image, deco: me.deco, nameStyle: me.nameStyle });
     return m;
-  }, [state, me.id, me.image]);
+  }, [state, me.id, me.image, me.deco, me.nameStyle]);
 
   return (
     <PeopleMeta.Provider value={meta}>

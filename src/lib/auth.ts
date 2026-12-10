@@ -61,6 +61,8 @@ export const auth = betterAuth({
   user: {
     additionalFields: {
       status: { type: "string", defaultValue: "online", input: false },
+      avatarDecoration: { type: "string", required: false, input: false },
+      nameStyle: { type: "string", required: false, input: false },
     },
   },
   session: {

@@ -38,7 +38,7 @@ async function Loader({ params }: { params: LayoutProps<"/e/[spaceId]">["params"
       space={{ id: space.id, name: space.name, ownerId: space.ownerId, iconImage: space.iconImage, bannerImage: space.bannerImage }}
       spaces={spaces}
       initial={state}
-      me={{ id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null }}
+      me={{ id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null, deco: u.avatarDecoration ?? null, nameStyle: u.nameStyle ?? null }}
     />
   );
 }

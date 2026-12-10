@@ -25,5 +25,5 @@ async function Loader() {
   if (!session) redirect("/giris?next=/me");
   const u = session.user;
   const spaces = await listMySpaces(u.id);
-  return <HomeApp spaces={spaces} me={{ id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null }} />;
+  return <HomeApp spaces={spaces} me={{ id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null, deco: u.avatarDecoration ?? null, nameStyle: u.nameStyle ?? null }} />;
 }

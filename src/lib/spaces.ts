@@ -132,7 +132,7 @@ export async function spaceState(spaceId: string, meId: string) {
   await touchPresence(meId);
   const [channels, members, roles, mroles, mine] = await Promise.all([
     listChannels(spaceId),
-    db.select({ id: user.id, name: user.name, image: user.image, tag: user.tag, role: spaceMember.role, lastSeenAt: user.lastSeenAt, status: user.status, customStatus: user.customStatus })
+    db.select({ id: user.id, name: user.name, image: user.image, tag: user.tag, deco: user.avatarDecoration, nameStyle: user.nameStyle, role: spaceMember.role, lastSeenAt: user.lastSeenAt, status: user.status, customStatus: user.customStatus })
       .from(spaceMember).innerJoin(user, eq(user.id, spaceMember.userId))
       .where(eq(spaceMember.spaceId, spaceId))
       .orderBy(desc(user.lastSeenAt)).limit(500),
@@ -154,7 +154,7 @@ export async function spaceState(spaceId: string, meId: string) {
       const online = me || (m.status !== "invisible" && !!m.lastSeenAt && now - m.lastSeenAt.getTime() < ONLINE_MS);
       type P = "online" | "idle" | "dnd" | "invisible" | "offline";
       const presence: P = !online ? "offline" : m.status === "invisible" ? (me ? "invisible" : "offline") : (m.status as P);
-      return { id: m.id, name: m.name, image: m.image, tag: m.tag, role: m.role, roleIds: mroles.get(m.id) ?? [], online: presence !== "offline", presence, customStatus: m.customStatus };
+      return { id: m.id, name: m.name, image: m.image, tag: m.tag, deco: m.deco, nameStyle: m.nameStyle, role: m.role, roleIds: mroles.get(m.id) ?? [], online: presence !== "offline", presence, customStatus: m.customStatus };
     }),
     voice, // oda kodu → içerideki kişiler
     categories: await db.select({ id: schema.category.id, name: schema.category.name, position: schema.category.position })

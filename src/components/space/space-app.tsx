@@ -24,7 +24,7 @@ import { has, PERM } from "@/lib/permissions";
 export type ChannelItem = { id: string; name: string; kind: "text" | "voice" | "stage"; roomCode: string; unread?: boolean; categoryId?: string | null };
 export type CategoryItem = { id: string; name: string; position: number };
 export type MemberItem = {
-  id: string; name: string; image: string | null; tag: string | null; role: string; roleIds: string[];
+  id: string; name: string; image: string | null; tag: string | null; deco?: string | null; nameStyle?: string | null; role: string; roleIds: string[];
   online: boolean; presence: Presence; customStatus: string | null;
 };
 export type RoleItem = { id: string; name: string; color: string | null; position: number; permissions: number; hoist: boolean };
@@ -99,7 +99,7 @@ export function SpaceApp({ space, spaces, initial, me }: {
   // Kişi bilgileri (resim, etiket, rol rengi): mesajlar, ses listesi ve kutucuklar kullanır
   const meta = useMemo(() => {
     const m = new Map<string, PersonMeta>();
-    for (const x of state.members) m.set(x.id, { image: x.image, tag: x.tag, color: roleInfo(x, state.roles).color });
+    for (const x of state.members) m.set(x.id, { image: x.image, tag: x.tag, deco: x.deco, nameStyle: x.nameStyle, color: roleInfo(x, state.roles).color });
     if (me.image) m.set(me.id, { ...m.get(me.id), image: me.image });
     return m;
   }, [state.members, state.roles, me.image, me.id]);

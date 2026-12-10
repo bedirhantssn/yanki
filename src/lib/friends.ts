@@ -8,10 +8,10 @@ import { unreadRooms } from "./messages";
 
 const { friendship, user, dm, room, roomPeer, spaceMember } = schema;
 
-export type FriendRow = { id: string; name: string; username: string | null; image: string | null; tag: string | null; status: string; customStatus: string | null };
+export type FriendRow = { id: string; name: string; username: string | null; image: string | null; tag: string | null; deco?: string | null; nameStyle?: string | null; status: string; customStatus: string | null };
 
 const userCols = {
-  id: user.id, name: user.name, username: user.displayUsername, image: user.image, tag: user.tag,
+  id: user.id, name: user.name, username: user.displayUsername, image: user.image, tag: user.tag, deco: user.avatarDecoration, nameStyle: user.nameStyle,
   status: user.status, customStatus: user.customStatus, lastSeen: user.updatedAt,
 };
 
@@ -27,7 +27,7 @@ export async function listFriends(me: string) {
     const other = r.requesterId === me ? r.addresseeId : r.requesterId;
     const u = byId.get(other);
     if (!u) continue;
-    const base: FriendRow = { id: u.id, name: u.name, username: u.username, image: u.image, tag: u.tag, status: u.status === "invisible" ? "offline" : u.status, customStatus: u.customStatus };
+    const base: FriendRow = { id: u.id, name: u.name, username: u.username, image: u.image, tag: u.tag, deco: u.deco, nameStyle: u.nameStyle, status: u.status === "invisible" ? "offline" : u.status, customStatus: u.customStatus };
     if (r.status === "accepted") out.friends.push({ ...base, online: online.has(u.id) && u.status !== "invisible", status: online.has(u.id) && u.status !== "invisible" ? base.status : "offline" });
     else if (r.addresseeId === me) out.incoming.push(base);
     else out.outgoing.push(base);
@@ -136,7 +136,7 @@ export async function listDms(me: string) {
   const unread = await unreadRooms(me, rows.map((r) => r.roomId), new Date(0));
   return rows.flatMap((r) => {
     const u = byId.get(r.userA === me ? r.userB : r.userA);
-    return u ? [{ id: r.id, unread: unread.has(r.roomId), user: { id: u.id, name: u.name, image: u.image, tag: u.tag } }] : [];
+    return u ? [{ id: r.id, unread: unread.has(r.roomId), user: { id: u.id, name: u.name, image: u.image, tag: u.tag, deco: u.deco, nameStyle: u.nameStyle } }] : [];
   });
 }
 

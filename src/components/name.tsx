@@ -14,12 +14,13 @@ export function TagBadge({ tag }: { tag?: string | null }) {
 }
 
 /** Ad + etiket; rol rengi varsa ad o renkte. Bilgiler PeopleMeta'dan (ya da açıkça verilir). */
-export function Name({ id, name, tag, color, className = "" }: { id?: string; name: string; tag?: string | null; color?: string | null; className?: string }) {
+export function Name({ id, name, tag, color, nameStyle, className = "" }: { id?: string; name: string; tag?: string | null; color?: string | null; nameStyle?: string | null; className?: string }) {
   const meta = useContext(PeopleMeta).get(id ?? "");
   const c = color ?? meta?.color ?? undefined;
+  const ns = nameStyle === undefined ? meta?.nameStyle : nameStyle;
   return (
     <span className={`inline-flex min-w-0 items-center ${className}`}>
-      <span className="truncate" style={c ? { color: c } : undefined}>{name}</span>
+      <span className={`truncate ${ns ? `ns ns-${ns}` : ""}`} style={c && !ns ? { color: c } : undefined} data-name-style={ns ?? undefined}>{name}</span>
       <TagBadge tag={tag ?? meta?.tag} />
     </span>
   );
