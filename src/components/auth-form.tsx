@@ -75,7 +75,7 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled: b
 
   return (
     <main className="relative flex min-h-full items-center justify-center overflow-hidden p-4">
-      {/* Arka plan: mavi-mor yankı halkaları */}
+      {/* Arka plan: mavi-mor ışıltı halkaları */}
       <div aria-hidden className="pointer-events-none absolute -top-40 left-1/2 h-[640px] w-[640px] -translate-x-1/2 rounded-full brand-gradient opacity-20 blur-3xl" />
 
       <div className="relative w-full max-w-sm rounded-3xl border border-border bg-surface/80 p-8 shadow-2xl backdrop-blur">
@@ -148,7 +148,7 @@ export function Field({ label, ...props }: { label: string } & React.InputHTMLAt
       <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">{label}</span>
       <input
         {...props}
-        className="w-full rounded-xl border border-border bg-bg px-3 py-2.5 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/30"
+        className="w-full rounded-xl border border-border bg-surface-2/60 px-3 py-2.5 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/30"
       />
     </label>
   );

@@ -4,7 +4,7 @@ import { AuthForm } from "@/components/auth-form";
 import { Splash } from "@/components/splash";
 import { googleEnabled } from "@/lib/auth";
 
-export const metadata = { title: "Giriş yap — Yankı" };
+export const metadata = { title: "Giriş yap — TopXCosmun" };
 
 export default function Page() {
   return (

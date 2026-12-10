@@ -21,7 +21,7 @@ const ok = (c, m) => { console.log((c ? "GEÇTİ " : "KALDI ") + m); if (!c) fai
   await g.click("button:has-text('Katıl')");
   await g.waitForSelector("p[role=alert]");
   ok((await g.textContent("p[role=alert]")).includes("Geçerli"), "Geçersiz kodda hata gösteriyor");
-  await g.fill("input[name=code]", "https://yanki.app/abc-defg-hij");
+  await g.fill("input[name=code]", "https://topxcosmun.app/abc-defg-hij");
   await g.click("button:has-text('Katıl')");
   await g.waitForURL(BASE + "/abc-defg-hij");
   await g.waitForSelector("text=Bu görüşme bulunamadı");

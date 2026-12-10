@@ -51,11 +51,11 @@ export function ProfileDialog({ me, onClose, onSaved }: { me: Me; onClose: () =>
           </div>
           <label className="block">
             <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">Görünen ad</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={64} className="w-full rounded-xl border border-border bg-bg px-3 py-2.5 outline-none focus:border-primary focus:ring-2 focus:ring-primary/30" />
+            <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={64} className="w-full rounded-xl border border-border bg-surface-2/60 px-3 py-2.5 outline-none focus:border-primary focus:ring-2 focus:ring-primary/30" />
           </label>
           <label className="block">
             <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">Kullanıcı adı</span>
-            <div className="flex items-center rounded-xl border border-border bg-bg px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/30">
+            <div className="flex items-center rounded-xl border border-border bg-surface-2/60 px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/30">
               <span className="text-muted">@</span>
               <input value={username} onChange={(e) => setUsername(e.target.value)} pattern="[A-Za-z0-9_.]{3,32}" title="3-32 karakter: harf, rakam, _ ve ." className="w-full bg-transparent px-1 py-2.5 outline-none" />
             </div>

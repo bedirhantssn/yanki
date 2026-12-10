@@ -45,8 +45,8 @@ async function guest(b, opts, url, name, init) {
   // Testin bağlantıları görebilmesi için oluşturulan RTCPeerConnection'ları kaydet
   const track = () => {
     const Orig = window.RTCPeerConnection;
-    window.__yankiPcs = [];
-    window.RTCPeerConnection = function (...a) { const pc = new Orig(...a); window.__yankiPcs.push(pc); return pc; };
+    window.__topxPcs = [];
+    window.RTCPeerConnection = function (...a) { const pc = new Orig(...a); window.__topxPcs.push(pc); return pc; };
     window.RTCPeerConnection.prototype = Orig.prototype;
   };
   const host = await owner(b, opts, track);
@@ -64,7 +64,7 @@ async function guest(b, opts, url, name, init) {
   // Gönderilen görüntü küçültüldü mü? (sahibin bağlantılarındaki gönderici ayarları)
   const params = await host.evaluate(async () => {
     const out = [];
-    for (const pc of window.__yankiPcs ?? []) for (const s of pc.getSenders()) if (s.track?.kind === "video") out.push(s.getParameters().encodings?.[0] ?? {});
+    for (const pc of window.__topxPcs ?? []) for (const s of pc.getSenders()) if (s.track?.kind === "video") out.push(s.getParameters().encodings?.[0] ?? {});
     return out;
   });
   ok(params.length >= 6 && params.every((e) => e.scaleResolutionDownBy === 2 && e.maxBitrate <= 300000),

@@ -16,7 +16,7 @@ export async function sendMail(to: string, subject: string, html: string, text: 
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-    body: JSON.stringify({ from: process.env.MAIL_FROM ?? "Yankı <onboarding@resend.dev>", to, subject, html, text }),
+    body: JSON.stringify({ from: process.env.MAIL_FROM ?? "TopXCosmun <onboarding@resend.dev>", to, subject, html, text }),
   });
   if (!res.ok) console.error(`[e-posta] gönderilemedi (${res.status}): ${await res.text().catch(() => "")}`);
 }

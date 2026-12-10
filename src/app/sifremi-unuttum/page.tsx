@@ -4,7 +4,7 @@ import { ForgotPasswordForm } from "@/components/password-forms";
 import { Splash } from "@/components/splash";
 import { mailEnabled } from "@/lib/mail";
 
-export const metadata = { title: "Şifremi unuttum — Yankı" };
+export const metadata = { title: "Şifremi unuttum — TopXCosmun" };
 
 export default function Page() {
   return (

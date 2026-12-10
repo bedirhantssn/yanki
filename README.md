@@ -1,4 +1,4 @@
-# Yankı
+# TopXCosmun
 
 İndirmeden, kurulumsuz: bağlantıyla görüntülü ve sesli görüşme. Kalıcı odalar ve sınırsız dinleyicili sahne. Ayrıntılı plan: [PLAN.md](PLAN.md)
 

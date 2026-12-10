@@ -1,4 +1,4 @@
-# Yankı — Araştırma ve Başlangıç Planı
+# TopXCosmun — Araştırma ve Başlangıç Planı
 
 Discord, Google Meet ve Zoom incelenerek hazırlandı (Aralık 2026).
 
@@ -98,7 +98,7 @@ Alternatif (daha ileri ölçek): gateway'i Elixir/Phoenix ile yazmak (Discord'un
 | Ürün türü | ~~Karma Discord + Meet~~ → **Meet tarzı, kalıcı odalı** (8 Aralık 2026 güncellemesi) |
 | Barındırma | Açık. Geliştirmede LiveKit yerel Docker'da çalışıyor; kendi sunucumuz mu LiveKit Cloud mu sonra seçilecek |
 | Oda boyutu | Sınırsız (aşağıya bakın) |
-| Ad | **Yankı** ("sesin topluluğu"). Uygulama mağazalarında bu adla bir sesli sohbet uygulaması bulunmadı; marka tescili ve alan adı ayrıca kontrol edilmeli |
+| Ad | **TopXCosmun** ("sesin topluluğu"). Uygulama mağazalarında bu adla bir sesli sohbet uygulaması bulunmadı; marka tescili ve alan adı ayrıca kontrol edilmeli |
 
 ## 9. Sınırsız oda nasıl olur
 
@@ -120,8 +120,8 @@ LiveKit ayarında `max_participants: 0` (sınırsız) olarak bırakıldı.
 |---|---|---|---|
 | Gece (zemin) | `#0B0E14` | `#F4F6FA` | Arka plan |
 | Panel | `#11151F` | `#FFFFFF` | Kenar çubukları |
-| **Yankı Mavisi** | `#4C8DFF` | `#2F6FE8` | Ana vurgu, butonlar, bağlantılar |
-| **Gece Moru** | `#9B5CFF` | `#7C3AED` | İkinci vurgu |
+| **Kozmik Mavi** | `#4C8DFF` | `#2F6FE8` | Ana vurgu, butonlar, bağlantılar |
+| **Nebula Moru** | `#9B5CFF` | `#7C3AED` | İkinci vurgu |
 | **Marka geçişi** | mavi → mor (135°) | | Logo, seçili sunucu, konuşan halkası |
 | Başarılı | `#3DDC97` | | Çevrimiçi, bağlandı |
 | Uyarı | `#FFB547` | | Boşta |

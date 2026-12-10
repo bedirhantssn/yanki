@@ -1,4 +1,4 @@
-# Yankı'yı internete açma
+# TopXCosmun'u internete açma
 
 Hedef: `https://alanadiniz.com` adresinden herkes tarayıcısıyla görüşmeye katılabilsin.
 
@@ -16,7 +16,7 @@ Sunucu kiralamadan, alan adı almadan, birkaç tıklamayla. Site `https://yanki-
    - **Build Command:** `vercel.json` içinde hazır: `pnpm db:migrate && pnpm build` (her yayında veritabanı tablolarını günceller)
    - **Environment Variables:** `DATABASE_URL` (Neon → *Bağlan* → **havuzlu**, adreste `-pooler` var), `DATABASE_URL_UNPOOLED` (aynı pencerede *Connection pooling* kapalıyken çıkan **doğrudan** adres; tablo güncellemeleri bununla yapılır), `BETTER_AUTH_SECRET` (rastgele uzun bir metin; ör. 1password/bitwarden'ın şifre üreticisi veya `openssl rand -base64 32`), `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
    - *Deploy* → çıkan adresi kopyala → **`BETTER_AUTH_URL`** olarak ekle (ör. `https://yanki-xxxx.vercel.app`) → *Redeploy*
-5. **(İsteğe bağlı) E-posta — Resend** (resend.com): API anahtarı al → `RESEND_API_KEY`. Kendi alan adınız yoksa yalnızca kendi e-postanıza gönderebilir; herkese göndermek için alan adı doğrulaması gerekir (`MAIL_FROM=Yankı <bildirim@alanadiniz.com>`). Anahtar yokken doğrulama/şifre e-postaları gönderilmez, Vercel kayıtlarına yazılır.
+5. **(İsteğe bağlı) E-posta — Resend** (resend.com): API anahtarı al → `RESEND_API_KEY`. Kendi alan adınız yoksa yalnızca kendi e-postanıza gönderebilir; herkese göndermek için alan adı doğrulaması gerekir (`MAIL_FROM=TopXCosmun <bildirim@alanadiniz.com>`). Anahtar yokken doğrulama/şifre e-postaları gönderilmez, Vercel kayıtlarına yazılır.
 
 Bu yolda bilinen sınır: mesaj hız sınırı her sunucu örneğinin belleğinde tutulur (Vercel birden çok örnek açabilir), yani sınır gevşek uygulanır. Büyüyünce Redis'e (ör. Upstash) taşınmalı.
 
@@ -24,7 +24,7 @@ Bu yolda bilinen sınır: mesaj hız sınırı her sunucu örneğinin belleğind
 
 ## LiveKit olmadan (yalnızca Next.js)
 
-`LIVEKIT_*` değişkenleri **tanımlı değilse** Yankı otomatik olarak **sunucusuz moda** geçer: tarayıcılar birbirine doğrudan (WebRTC) bağlanır, ses ve görüntü sunucudan geçmez. Bağlantı kurmak için gereken kısa mesajlar Next.js'teki `/api/rooms/[kod]/sync` uç noktası ve veritabanı üzerinden gider. Ek hesap veya anahtar gerekmez.
+`LIVEKIT_*` değişkenleri **tanımlı değilse** TopXCosmun otomatik olarak **sunucusuz moda** geçer: tarayıcılar birbirine doğrudan (WebRTC) bağlanır, ses ve görüntü sunucudan geçmez. Bağlantı kurmak için gereken kısa mesajlar Next.js'teki `/api/rooms/[kod]/sync` uç noktası ve veritabanı üzerinden gider. Ek hesap veya anahtar gerekmez.
 
 - Görüşme, sohbet, el kaldırma, ekran paylaşımı, kilit/bekleme odası, susturma/çıkarma ve sahne çalışır.
 - Herkes herkese ayrı görüntü gönderir: **4–6 kişiye kadar** rahattır. Daha kalabalık odalar ve büyük sahneler için LiveKit anahtarlarını ekleyin; uygulama kendiliğinden LiveKit'e geçer.

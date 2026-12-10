@@ -17,7 +17,7 @@ export function VideoTile({
   const showVideo = camOn && stream && stream.getVideoTracks().length > 0;
 
   return (
-    <div className={`relative flex h-full w-full items-center justify-center overflow-hidden rounded-2xl bg-surface-2 transition-shadow ${speaking ? "speaking" : ""}`}>
+    <div className={`relative flex h-full w-full items-center justify-center overflow-hidden rounded-3xl border border-border bg-surface-2 transition-shadow ${speaking ? "speaking" : ""}`}>
       <video
         ref={ref}
         autoPlay

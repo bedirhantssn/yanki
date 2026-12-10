@@ -10,9 +10,9 @@ import { mailEnabled } from "@/lib/mail";
 import { getRoomByCode, recordVisit } from "@/lib/rooms";
 
 export const metadata: Metadata = {
-  title: "Görüşme — Yankı",
+  title: "Görüşme — TopXCosmun",
   // Kendi openGraph nesnesi kökteki görseli ezer; görseli burada da veriyoruz
-  openGraph: { title: "Görüşmeye katıl — Yankı", description: "İndirme gerekmez: bağlantıya dokun, tarayıcından katıl.", images: [{ url: "/opengraph-image", width: 1200, height: 630 }] },
+  openGraph: { title: "Görüşmeye katıl — TopXCosmun", description: "İndirme gerekmez: bağlantıya dokun, tarayıcından katıl.", images: [{ url: "/opengraph-image", width: 1200, height: 630 }] },
 };
 
 export default function RoomPage({ params }: PageProps<"/[code]">) {

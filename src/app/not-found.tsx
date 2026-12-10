@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 
-export const metadata = { title: "Sayfa bulunamadı — Yankı" };
+export const metadata = { title: "Sayfa bulunamadı — TopXCosmun" };
 
 export default function NotFound() {
   return (

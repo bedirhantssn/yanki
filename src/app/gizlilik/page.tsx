@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 
-export const metadata = { title: "Gizlilik ve KVKK Aydınlatma Metni — Yankı" };
+export const metadata = { title: "Gizlilik ve KVKK Aydınlatma Metni — TopXCosmun" };
 
 // TASLAK: Bu metin genel bir başlangıç şablonudur, hukuki danışmanlık değildir.
 // Yayına almadan önce bir hukukçuya kontrol ettirin ve [köşeli parantezli] alanları doldurun.
@@ -27,7 +27,7 @@ export default function PrivacyPage() {
           <ul>
             <li><b>Hesap bilgileri</b> (hesap açarsan): görünen ad, kullanıcı adı, e-posta adresi, şifrenin geri döndürülemez özeti (şifrenin kendisi saklanmaz). Google ile girersen Google&apos;ın paylaştığı ad, e-posta ve profil bilgisi.</li>
             <li><b>Misafir bilgileri</b>: görüşmeye katılırken yazdığın ad.</li>
-            <li><b>Görüşme verileri</b>: ses, görüntü ve ekran paylaşımı görüşme sırasında anlık olarak iletilir; <b>Yankı bunları kaydetmez</b>.</li>
+            <li><b>Görüşme verileri</b>: ses, görüntü ve ekran paylaşımı görüşme sırasında anlık olarak iletilir; <b>TopXCosmun bunları kaydetmez</b>.</li>
             <li><b>Mesajlar</b>: kalıcı odalarda yazılan mesajlar, yazanın adıyla birlikte saklanır ve odaya katılan herkes görebilir. Tek seferlik görüşmelerdeki mesajlar saklanmaz.</li>
             <li><b>Teknik veriler</b>: oturum için IP adresi ve tarayıcı bilgisi, oluşturduğun ve girdiğin odaların listesi.</li>
           </ul>

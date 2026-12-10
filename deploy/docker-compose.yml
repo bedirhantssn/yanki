@@ -1,4 +1,4 @@
-# Yankı üretim kurulumu (tek sunucu).
+# TopXCosmun üretim kurulumu (tek sunucu).
 #   cp .env.example .env   → değerleri doldurun
 #   docker compose up -d                      (LiveKit Cloud ile — önerilen)
 #   docker compose --profile livekit up -d    (LiveKit'i de bu sunucuda çalıştırmak için)
@@ -36,7 +36,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
-      MAIL_FROM: ${MAIL_FROM:-Yankı <onboarding@resend.dev>}
+      MAIL_FROM: ${MAIL_FROM:-TopXCosmun <onboarding@resend.dev>}
       LIVEKIT_URL: ${LIVEKIT_URL:?LIVEKIT_URL gerekli}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?LIVEKIT_API_KEY gerekli}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET gerekli}

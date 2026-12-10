@@ -4,7 +4,7 @@ import { AuthForm } from "@/components/auth-form";
 import { Splash } from "@/components/splash";
 import { googleEnabled } from "@/lib/auth";
 
-export const metadata = { title: "Kayıt ol — Yankı" };
+export const metadata = { title: "Kayıt ol — TopXCosmun" };
 
 export default function Page() {
   return (

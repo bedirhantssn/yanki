@@ -35,12 +35,12 @@ export const auth = betterAuth({
     sendResetPassword: async ({ user, url }) => {
       const m = mailTemplate({
         title: "Şifreni sıfırla",
-        intro: `Merhaba ${user.name}, Yankı hesabın için şifre sıfırlama isteği aldık.`,
+        intro: `Merhaba ${user.name}, TopXCosmun hesabın için şifre sıfırlama isteği aldık.`,
         button: "Yeni şifre belirle",
         url,
         note: "Bu bağlantı 1 saat geçerlidir. İsteği sen yapmadıysan bu e-postayı yok sayabilirsin.",
       });
-      await sendMail(user.email, "Yankı: şifre sıfırlama", m.html, m.text);
+      await sendMail(user.email, "TopXCosmun: şifre sıfırlama", m.html, m.text);
     },
   },
   emailVerification: {
@@ -49,12 +49,12 @@ export const auth = betterAuth({
     sendVerificationEmail: async ({ user, url }) => {
       const m = mailTemplate({
         title: "E-postanı doğrula",
-        intro: `Merhaba ${user.name}, Yankı'ya hoş geldin! Hesabını doğrulamak için butona tıkla.`,
+        intro: `Merhaba ${user.name}, TopXCosmun'a hoş geldin! Hesabını doğrulamak için butona tıkla.`,
         button: "E-postamı doğrula",
         url,
         note: "Bu hesabı sen açmadıysan bu e-postayı yok sayabilirsin.",
       });
-      await sendMail(user.email, "Yankı: e-postanı doğrula", m.html, m.text);
+      await sendMail(user.email, "TopXCosmun: e-postanı doğrula", m.html, m.text);
     },
   },
   socialProviders: google,

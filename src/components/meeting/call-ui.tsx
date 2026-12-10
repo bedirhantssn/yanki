@@ -172,7 +172,7 @@ export function CallUI({ room, role, model, toast, flash }: {
   const leave = model.leave;
 
   return (
-    <div className="flex h-full flex-col bg-bg">
+    <div className="flex h-full flex-col">
       <div className="flex min-h-0 flex-1 gap-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="relative flex min-w-0 flex-1 flex-col">
           {room.kind === "stage" && (
@@ -210,7 +210,7 @@ export function CallUI({ room, role, model, toast, flash }: {
           </div>
 
           {showWelcome && (
-            <div className="absolute right-4 top-4 z-10 w-80 max-w-[calc(100%-2rem)] rounded-2xl border border-border bg-surface p-5 shadow-2xl">
+            <div className="absolute right-4 top-4 z-10 w-80 max-w-[calc(100%-2rem)] glass-card rounded-3xl p-5">
               <div className="flex items-start justify-between">
                 <h2 className="text-lg font-semibold">Görüşmen hazır</h2>
                 <button onClick={() => setWelcomeClosed(true)} aria-label="Kapat" className="rounded-lg p-1 text-muted hover:bg-surface-2"><X size={16} /></button>
@@ -231,7 +231,7 @@ export function CallUI({ room, role, model, toast, flash }: {
           {amOwner && pending.length > 0 && (
             <div className="absolute left-4 top-4 z-20 w-80 max-w-[calc(100%-2rem)] space-y-2" aria-live="polite">
               {pending.map((r) => (
-                <div key={r.id} data-request={r.name} className="rounded-2xl border border-border bg-surface p-4 shadow-2xl">
+                <div key={r.id} data-request={r.name} className="glass-card rounded-2xl p-4">
                   <p className="text-sm"><span className="font-semibold">{r.name}</span> katılmak istiyor</p>
                   <div className="mt-3 flex justify-end gap-2">
                     <button onClick={() => decide(r.id, r.name, false)} className="rounded-full px-4 py-1.5 text-sm hover:bg-surface-2">Reddet</button>
@@ -243,12 +243,12 @@ export function CallUI({ room, role, model, toast, flash }: {
           )}
 
           {toast && (
-            <div role="status" className="absolute left-1/2 top-4 z-10 -translate-x-1/2 rounded-full bg-surface-3 px-4 py-2 text-sm shadow-lg">{toast}</div>
+            <div role="status" className="absolute left-1/2 top-4 z-10 -translate-x-1/2 glass-card rounded-full px-4 py-2 text-sm">{toast}</div>
           )}
         </div>
 
         {panel && (
-          <aside className={`flex flex-col overflow-hidden bg-surface ${mobile ? "fixed inset-0 z-40 pt-[env(safe-area-inset-top)]" : "w-80 shrink-0 rounded-2xl"}`}>
+          <aside className={`glass-card flex flex-col overflow-hidden ${mobile ? "fixed inset-0 z-40 pt-[env(safe-area-inset-top)]" : "w-80 shrink-0 rounded-2xl"}`}>
             <div className="flex items-center justify-between px-5 py-4">
               <h2 className="text-lg font-semibold">{{ chat: "Görüşme içi mesajlar", people: "Kişiler", info: "Görüşme bilgileri" }[panel]}</h2>
               <button onClick={() => changePanel(null)} aria-label="Paneli kapat" className="rounded-lg p-1 text-muted hover:bg-surface-2"><X size={18} /></button>
@@ -298,7 +298,7 @@ export function CallUI({ room, role, model, toast, flash }: {
           <span className="text-muted">|</span>
           <span className="truncate font-medium">{room.name}</span>
         </div>
-        <div className="flex items-center gap-2 sm:col-start-2">
+        <div className="glass-card flex items-center gap-2 rounded-full p-2 sm:col-start-2">
           {canSpeak && (
             <>
               <CircleBtn label={model.mic ? "Mikrofonu kapat (Ctrl+D)" : "Mikrofonu aç (Ctrl+D)"} off={!model.mic} onClick={toggleMic}>
@@ -325,13 +325,13 @@ export function CallUI({ room, role, model, toast, flash }: {
             <PhoneOff size={20} />
           </button>
         </div>
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-1"><div className="glass-card flex items-center gap-1 rounded-full p-1">
           <PanelBtn label="Görüşme bilgileri" active={panel === "info"} onClick={() => openPanel("info")}><Info size={20} /></PanelBtn>
           <PanelBtn label="Kişiler" active={panel === "people"} onClick={() => openPanel("people")} badge={people.filter((p) => p.hand).length}>
             <Users size={20} />
           </PanelBtn>
           <PanelBtn label="Mesajlar" active={panel === "chat"} onClick={() => openPanel("chat")} badge={unread}><MessageSquare size={20} /></PanelBtn>
-        </div>
+        </div></div>
       </footer>
     </div>
   );

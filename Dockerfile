@@ -1,4 +1,4 @@
-# Yankı web uygulaması — üretim imajı
+# TopXCosmun web uygulaması — üretim imajı
 # Derleme:  docker build -t yanki-web .
 FROM node:22-alpine AS base
 RUN corepack enable

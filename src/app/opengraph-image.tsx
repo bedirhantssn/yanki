@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 // Bağlantı WhatsApp/Telegram/X'te paylaşılınca görünen kart (derlemede bir kez üretilir).
-export const alt = "Yankı — İndirmeden, bağlantıyla görüntülü görüşme";
+export const alt = "TopXCosmun — İndirmeden, bağlantıyla görüntülü görüşme";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -23,7 +23,7 @@ export default async function Image() {
             <path d="M16 10.5a7.5 7.5 0 0 1 0 11" stroke="#fff" strokeWidth="2.2" fill="none" strokeLinecap="round" />
             <path d="M20.5 7a12 12 0 0 1 0 18" stroke="#fff" strokeOpacity=".6" strokeWidth="2.2" fill="none" strokeLinecap="round" />
           </svg>
-          <div style={{ fontSize: 72, fontWeight: 700 }}>Yankı</div>
+          <div style={{ fontSize: 72, fontWeight: 700 }}>TopXCosmun</div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", marginTop: 48, fontSize: 64, fontWeight: 700, lineHeight: 1.1 }}>
           <span>İndirmeden, kurulumsuz.</span>

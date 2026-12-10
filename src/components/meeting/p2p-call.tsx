@@ -122,7 +122,7 @@ function RemoteAudio({ stream }: { stream: MediaStream | null }) {
   return <audio ref={ref} autoPlay />;
 }
 
-/** Kutucuk: görüntü varsa görüntü, yoksa baş harfler; konuşurken yankı halkası. */
+/** Kutucuk: görüntü varsa görüntü, yoksa baş harfler; konuşurken ışıltı halkası. */
 function StreamTile({ item, stream, camOn, mirror, failed, size }: {
   item: TileItem; stream: MediaStream | null; camOn: boolean; mirror: boolean; failed: boolean; size: "lg" | "sm";
 }) {
@@ -142,7 +142,7 @@ function StreamTile({ item, stream, camOn, mirror, failed, size }: {
     <div
       data-participant={p.id}
       data-speaking={speaking && !screen ? "true" : undefined}
-      className={`relative flex h-full w-full items-center justify-center overflow-hidden rounded-2xl bg-surface-2 ${speaking && !screen ? "speaking" : ""}`}
+      className={`relative flex h-full w-full items-center justify-center overflow-hidden rounded-3xl border border-border bg-surface-2 ${speaking && !screen ? "speaking" : ""}`}
     >
       <video
         ref={ref} autoPlay playsInline muted

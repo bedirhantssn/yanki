@@ -9,14 +9,14 @@ const siteUrl = process.env.BETTER_AUTH_URL
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "Yankı — Bağlantıyla konuş",
+  title: "TopXCosmun — Bağlantıyla konuş",
   description: "İndirmeden, kurulumsuz: bağlantıyla görüntülü ve sesli görüşme.",
-  openGraph: { siteName: "Yankı", locale: "tr_TR", type: "website" },
-  appleWebApp: { capable: true, title: "Yankı", statusBarStyle: "black-translucent" },
+  openGraph: { siteName: "TopXCosmun", locale: "tr_TR", type: "website" },
+  appleWebApp: { capable: true, title: "TopXCosmun", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b0e14",
+  themeColor: "#05060f",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover", // çentikli telefonlarda tam ekran

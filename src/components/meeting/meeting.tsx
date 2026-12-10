@@ -19,7 +19,7 @@ export type MeetingRoom = { code: string; name: string; kind: "meeting" | "stage
 type Exit = LeaveReason | "denied";
 type Phase = { at: "prejoin" } | { at: "waiting"; requestId: string } | { at: "call"; join: Join } | { at: "left"; reason: Exit };
 
-const GUEST_KEY = "yanki:guestName";
+const GUEST_KEY = "topx:guestName";
 
 export function Meeting({ room, me }: { room: MeetingRoom; me: Me | null }) {
   // Sahnede yalnızca oda sahibi konuşmacı olarak başlar; diğerleri dinleyici.
@@ -223,7 +223,7 @@ function Select({ label, value, onChange, options }: { label: string; value: str
   return (
     <label className="block text-sm">
       <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full rounded-xl border border-border bg-bg px-3 py-2 outline-none focus:border-primary">
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full rounded-xl border border-border bg-surface-2/60 px-3 py-2 outline-none focus:border-primary">
         {options.length === 0 && <option value="">Cihaz bulunamadı</option>}
         {options.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `${label} ${i + 1}`}</option>)}
       </select>

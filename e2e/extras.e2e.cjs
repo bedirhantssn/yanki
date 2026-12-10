@@ -66,7 +66,7 @@ const lastLink = (re) => { const all = [...fs.readFileSync(LOG, "utf8").matchAll
   const priv = await r.goto(BASE + "/gizlilik");
   ok(priv.status() === 200 && (await r.isVisible("h1:has-text('KVKK')")), "Gizlilik/KVKK sayfası açılıyor");
   const man = await (await r.request.get(BASE + "/manifest.webmanifest")).json();
-  ok(man.short_name === "Yankı" && man.icons.length === 3 && man.display === "standalone", "PWA manifest'i doğru");
+  ok(man.short_name === "TopXCosmun" && man.icons.length === 3 && man.display === "standalone", "PWA manifest'i doğru");
   ok((await r.request.get(BASE + "/icon-512.png")).ok(), "Uygulama simgesi sunuluyor");
 
   // ── Kilit + bekleme odası + moderasyon (sahip: r)

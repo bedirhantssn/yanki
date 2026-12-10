@@ -47,8 +47,8 @@ const remoteVideoPlays = (page) =>
   // Konuşan göstergesi (sahte mikrofon sürekli bip sesi verir)
   try {
     await host.waitForSelector('[data-participant][data-speaking="true"]:has(span:text-is("Ayşe"))', { timeout: 10000 });
-    ok(true, "Karşı taraf konuşurken kutucuğunda yankı halkası yanıyor");
-  } catch { ok(false, "Karşı taraf konuşurken kutucuğunda yankı halkası yanıyor"); }
+    ok(true, "Karşı taraf konuşurken kutucuğunda ışıltı halkası yanıyor");
+  } catch { ok(false, "Karşı taraf konuşurken kutucuğunda ışıltı halkası yanıyor"); }
   // Ses gerçekten karşı tarafın tarayıcısına geliyor mu? Gelen ses parçasının seviyesini ölç.
   const remoteAudioLevel = (page) => page.evaluate(async () => {
     const els = [...document.querySelectorAll("audio")].filter((a) => a.srcObject && a.srcObject.getAudioTracks().length);

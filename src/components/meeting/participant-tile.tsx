@@ -7,7 +7,7 @@ import { Track } from "livekit-client";
 import { Hand, MicOff } from "lucide-react";
 import { Avatar } from "../avatar";
 
-/** Bir katılımcının kutucuğu: görüntü varsa görüntü, yoksa baş harfler; konuşurken yankı halkası. */
+/** Bir katılımcının kutucuğu: görüntü varsa görüntü, yoksa baş harfler; konuşurken ışıltı halkası. */
 export function ParticipantTile({ trackRef, size = "lg" }: { trackRef: TrackReferenceOrPlaceholder; size?: "lg" | "sm" }) {
   const p = trackRef.participant;
   const speaking = useIsSpeaking(p);
@@ -23,7 +23,7 @@ export function ParticipantTile({ trackRef, size = "lg" }: { trackRef: TrackRefe
     <div
       data-participant={p.identity}
       data-speaking={speaking && !screen ? "true" : undefined}
-      className={`relative flex h-full w-full items-center justify-center overflow-hidden rounded-2xl bg-surface-2 ${speaking && !screen ? "speaking" : ""}`}
+      className={`relative flex h-full w-full items-center justify-center overflow-hidden rounded-3xl border border-border bg-surface-2 ${speaking && !screen ? "speaking" : ""}`}
     >
       {hasVideo && isTrackReference(trackRef) ? (
         <VideoTrack

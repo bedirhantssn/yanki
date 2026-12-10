@@ -1,6 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="100%" height="100%">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4c8dff"/><stop offset="1" stop-color="#9b5cff"/></linearGradient></defs>
-<rect width="32" height="32" rx="7" fill="url(#g)"/>
-<g transform=""><circle cx="11" cy="16" r="3" fill="#fff"/>
-<path d="M16 10.5a7.5 7.5 0 0 1 0 11" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-<path d="M20.5 7a12 12 0 0 1 0 18" stroke="#fff" stroke-opacity=".6" stroke-width="2.2" fill="none" stroke-linecap="round"/></g></svg>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4c8dff"/><stop offset=".6" stop-color="#9b5cff"/><stop offset="1" stop-color="#e45cff"/></linearGradient>
+<radialGradient id="pl" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfd8ff"/></radialGradient>
+<clipPath id="front"><rect x="0" y="16" width="32" height="16"/></clipPath></defs>
+<rect width="32" height="32" rx="9" fill="url(#bg)"/>
+<g transform="rotate(-22 16 16)"><ellipse cx="16" cy="16" rx="12.5" ry="4.2" stroke="#fff" stroke-opacity=".4" stroke-width="1.6" fill="none"/></g>
+<circle cx="16" cy="16" r="6.4" fill="url(#pl)"/>
+<g transform="rotate(-22 16 16)"><ellipse cx="16" cy="16" rx="12.5" ry="4.2" stroke="#fff" stroke-width="1.8" fill="none" clip-path="url(#front)"/></g>
+<path d="M25 4.2l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z" fill="#fff"/>
+</svg>
