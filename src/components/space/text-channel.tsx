@@ -6,14 +6,18 @@ import { Avatar } from "../avatar";
 import { timeOf } from "../meeting/ui";
 import type { Me } from "../profile-dialog";
 import type { ChatMessage } from "@/lib/chat-types";
-import type { ChannelItem } from "./space-app";
+import { Name } from "../name";
 
 const POLL_MS = 2500;
 const GROUP_MS = 5 * 60_000; // aynı kişinin 5 dk içindeki mesajları tek blokta
 
-/** Yazı kanalı: kalıcı mesajlar, yeniler birkaç saniyede bir gelir. */
-export function TextChannel({ spaceId, channel, me }: { spaceId: string; channel: ChannelItem; me: Me }) {
-  const base = `/api/spaces/${spaceId}/channels/${channel.id}/messages`;
+/**
+ * Yazı kanalı ve DM sohbeti: kalıcı mesajlar, yeniler birkaç saniyede bir gelir.
+ * base: mesaj API'si; title: yazma kutusundaki ad ("#genel" ya da "@Ayşe").
+ */
+export function TextChannel({ base, title, welcome, sub, icon, placeholder }: {
+  base: string; title: string; welcome: string; sub: string; me: Me; icon?: React.ReactNode; placeholder?: string;
+}) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [more, setMore] = useState(false);
@@ -91,9 +95,9 @@ export function TextChannel({ spaceId, channel, me }: { spaceId: string; channel
               <button onClick={loadOlder} className="mx-auto my-4 block rounded-full border border-border px-4 py-1.5 text-xs text-muted hover:text-text">Daha eski mesajlar</button>
             ) : (
               <div className="pb-4 pt-10">
-                <span className="flex h-16 w-16 items-center justify-center rounded-full brand-gradient text-white shadow-[0_0_50px_rgb(155_92_255/0.35)]"><Hash size={32} /></span>
-                <h2 className="mt-4 text-3xl font-bold tracking-tight">#{channel.name} kanalına hoş geldin!</h2>
-                <p className="mt-1 text-muted">Burası #{channel.name} kanalının başlangıcı.</p>
+                {icon ?? <span className="flex h-16 w-16 items-center justify-center rounded-full brand-gradient text-white shadow-[0_0_50px_rgb(155_92_255/0.35)]"><Hash size={32} /></span>}
+                <h2 className="mt-4 text-3xl font-bold tracking-tight">{welcome}</h2>
+                <p className="mt-1 text-muted">{sub}</p>
               </div>
             )}
             {messages.map((m, i) => {
@@ -104,7 +108,7 @@ export function TextChannel({ spaceId, channel, me }: { spaceId: string; channel
                   <Avatar name={m.name} seed={m.identity} size={40} className="mt-0.5" />
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2">
-                      <span className={`font-semibold ${m.identity === me.id ? "text-primary" : ""}`}>{m.name}</span>
+                      <Name id={m.identity} name={m.name} className="font-semibold" />
                       <span className="text-xs text-muted">{timeOf(m.ts)}</span>
                     </div>
                     <p className="whitespace-pre-wrap break-words">{m.text}</p>
@@ -126,7 +130,7 @@ export function TextChannel({ spaceId, channel, me }: { spaceId: string; channel
           <textarea
             value={draft} onChange={(e) => setDraft(e.target.value)} rows={1} maxLength={2000}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
-            placeholder={`#${channel.name} kanalına mesaj gönder`} aria-label="Mesaj"
+            placeholder={placeholder ?? `${title} kanalına mesaj gönder`} aria-label="Mesaj"
             className="max-h-40 flex-1 resize-none bg-transparent py-1.5 outline-none placeholder:text-muted [field-sizing:content]"
           />
           <button disabled={!draft.trim()} aria-label="Gönder" className="mb-0.5 rounded-xl p-1.5 text-primary transition hover:bg-primary/10 disabled:text-muted"><SendHorizontal size={20} /></button>

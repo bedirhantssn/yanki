@@ -1,5 +1,5 @@
 import {
-  pgTable, text, timestamp, boolean, pgEnum, primaryKey, index, jsonb, bigserial, bigint, integer, type AnyPgColumn,
+  pgTable, text, timestamp, boolean, pgEnum, primaryKey, index, jsonb, bigserial, bigint, integer, type AnyPgColumn, uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 // ── Kimlik doğrulama tabloları (Better Auth'un beklediği yapı) ─────────────
@@ -16,6 +16,8 @@ export const user = pgTable("user", {
   customStatus: text("custom_status"),          // "Kod yazıyorum 🚀" gibi
   bio: text("bio"),                             // profil kartındaki "Hakkımda"
   bannerColor: text("banner_color"),            // profil afişinin rengi (#rrggbb)
+  tag: text("tag"),
+  lastSeenAt: timestamp("last_seen_at"),        // çevrimiçi göstergesi (uygulama açıkken birkaç saniyede bir)                             // adın yanındaki etiket ("FQAN" gibi, 2–6 karakter)
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -56,7 +58,7 @@ export const verification = pgTable("verification", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-// ── Uygulama tabloları (Meet tarzı odalar) ──────────────────────────────────
+// ── Odalar: her ses/yazı kanalının ve DM'in arkasındaki görüşme odası ──────────────────────────────────
 
 // meeting: herkes konuşabilir · stage: birkaç konuşmacı, sınırsız dinleyici
 export const roomKind = pgEnum("room_kind", ["meeting", "stage"]);
@@ -67,42 +69,22 @@ export const room = pgTable("room", {
   name: text("name").notNull(),
   kind: roomKind("kind").notNull().default("meeting"),
   ownerId: text("owner_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  persistent: boolean("persistent").notNull().default(true), // kalıcı oda mı, tek seferlik mi
-  locked: boolean("locked").notNull().default(false),         // kilitliyse sahibi dışındakiler bekleme odasına düşer
+  persistent: boolean("persistent").notNull().default(true), // (eski alan; kanallar ve DM'ler hep kalıcı)
   // Bir Evren'in kanalına aitse dolu: o zaman yalnızca Evren üyeleri girebilir
   spaceId: text("space_id").references((): AnyPgColumn => space.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("room_owner_idx").on(t.ownerId)]);
 
-// Hesabı olan kullanıcının katıldığı odalar ("Odalarım" listesi için)
-export const roomVisit = pgTable("room_visit", {
-  roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
-  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  lastJoinedAt: timestamp("last_joined_at").notNull().defaultNow(),
-}, (t) => [primaryKey({ columns: [t.roomId, t.userId] }), index("room_visit_user_idx").on(t.userId, t.lastJoinedAt)]);
-
-// Odadaki yazılı sohbet (kalıcı odalarda geçmiş saklanır). Misafirlerin hesabı yok: ad metin olarak tutulur.
+// Odadaki yazılı mesajlar (kanal, DM ve görüşme içi sohbet). Yazarın adı da saklanır.
 export const roomMessage = pgTable("room_message", {
   id: text("id").primaryKey(),
   roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
   authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
   authorName: text("author_name").notNull(),
-  authorIdentity: text("author_identity").notNull(), // LiveKit kimliği (misafirde guest_…)
+  authorIdentity: text("author_identity").notNull(), // yazanın hesap kimliği
   content: text("content").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("room_message_room_time_idx").on(t.roomId, t.createdAt)]);
-
-// Kilitli odaya katılma isteği (bekleme odası). id tahmin edilemez; isteyen kişi durumunu bu id ile sorar.
-export const joinRequestStatus = pgEnum("join_request_status", ["pending", "admitted", "denied"]);
-
-export const joinRequest = pgTable("join_request", {
-  id: text("id").primaryKey(),
-  roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
-  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  status: joinRequestStatus("status").notNull().default("pending"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (t) => [index("join_request_room_idx").on(t.roomId, t.status)]);
 
 // ── Sunucusuz görüşme (LiveKit yokken): tarayıcılar birbirine doğrudan (WebRTC) bağlanır.
 // Bağlantı kurmak için gereken kısa mesajlar (teklif/cevap/ağ adayı) bu tablolardan geçer.
@@ -111,7 +93,7 @@ export const joinRequest = pgTable("join_request", {
 export const roomPeer = pgTable("room_peer", {
   id: text("id").primaryKey(),
   roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
-  identity: text("identity").notNull(), // hesap id'si veya guest_…
+  identity: text("identity").notNull(), // hesap kimliği
   name: text("name").notNull(),
   role: text("role").notNull(), // owner | speaker | listener
   state: jsonb("state").$type<Record<string, unknown>>().notNull().default({}),
@@ -189,3 +171,42 @@ export const userAvatar = pgTable("user_avatar", {
   data: text("data").notNull(), // base64
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// ── Arkadaşlar ve özel mesajlar ───────────────────────────────────────────────
+
+/** Arkadaşlık: istek gönderen → alan. Kabul edilince status "accepted". */
+export const friendship = pgTable("friendship", {
+  requesterId: text("requester_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  addresseeId: text("addressee_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("pending"), // pending | accepted
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.requesterId, t.addresseeId] }), index("friendship_addressee_idx").on(t.addresseeId)]);
+
+/** İki kişi arasındaki özel mesaj kanalı. userA < userB (sıralı) → aynı ikili için tek kayıt. */
+export const dm = pgTable("dm", {
+  id: text("id").primaryKey(),
+  userA: text("user_a").notNull().references(() => user.id, { onDelete: "cascade" }),
+  userB: text("user_b").notNull().references(() => user.id, { onDelete: "cascade" }),
+  roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
+  lastMessageAt: timestamp("last_message_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("dm_pair_idx").on(t.userA, t.userB), index("dm_b_idx").on(t.userB)]);
+
+// ── Roller ────────────────────────────────────────────────────────────────────
+
+/** Evren rolü. permissions: yetki bitleri (src/lib/permissions.ts). hoist: üye listesinde ayrı grup. */
+export const role = pgTable("role", {
+  id: text("id").primaryKey(),
+  spaceId: text("space_id").notNull().references(() => space.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  color: text("color"),
+  position: integer("position").notNull().default(0), // büyük olan üstte
+  permissions: integer("permissions").notNull().default(0),
+  hoist: boolean("hoist").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("role_space_idx").on(t.spaceId)]);
+
+export const memberRole = pgTable("member_role", {
+  spaceId: text("space_id").notNull().references(() => space.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  roleId: text("role_id").notNull().references(() => role.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.userId, t.roleId] }), index("member_role_space_idx").on(t.spaceId)]);

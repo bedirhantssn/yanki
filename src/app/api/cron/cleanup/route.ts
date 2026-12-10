@@ -23,7 +23,6 @@ export async function GET(req: Request) {
   const deleted = {
     sinyal: await count(db.delete(schema.roomSignal).where(lt(schema.roomSignal.createdAt, ago(10 * MIN)))),
     eskiKatilimci: await count(db.delete(schema.roomPeer).where(lt(schema.roomPeer.lastSeen, ago(HOUR)))),
-    katilmaIstegi: await count(db.delete(schema.joinRequest).where(lt(schema.joinRequest.createdAt, ago(DAY)))),
     hizSayaci: await count(db.delete(schema.appRateLimit).where(lt(schema.appRateLimit.windowStart, ago(DAY)))),
     girisSayaci: await count(db.delete(schema.rateLimit).where(lt(schema.rateLimit.lastRequest, Date.now() - DAY))),
     oturum: await count(db.delete(schema.session).where(lt(schema.session.expiresAt, now))),

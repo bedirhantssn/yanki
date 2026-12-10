@@ -33,7 +33,7 @@ async function auth(req: Request, code: string) {
   return { room, who };
 }
 
-/** Geçmiş: yalnızca kalıcı odalarda, yalnızca odaya katılan kişiye. ?before=<ts> ile daha eskiler. */
+/** Görüşme içi sohbet geçmişi: yalnızca görüşmeye katılan kişiye. ?before=<ts> ile daha eskiler. */
 export async function GET(req: Request, ctx: RouteContext<"/api/rooms/[code]/messages">) {
   const a = await auth(req, (await ctx.params).code);
   if (a.error) return a.error;
@@ -53,7 +53,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/rooms/[code]/mes
   return NextResponse.json({ messages, persistent: true, more: rows.length === HISTORY });
 }
 
-/** Mesaj gönder: doğrula → (kalıcı odaysa) kaydet → odadaki herkese ilet. */
+/** Görüşme içi mesaj: doğrula → kaydet → görüşmedeki herkese ilet. */
 export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/messages">) {
   const a = await auth(req, (await ctx.params).code);
   if (a.error) return a.error;
@@ -69,7 +69,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/me
     await db.insert(schema.roomMessage).values({
       id: msg.id,
       roomId: a.room.id,
-      authorId: a.who.identity.startsWith("guest_") ? null : a.who.identity,
+      authorId: a.who.identity,
       authorIdentity: a.who.identity,
       authorName: a.who.name,
       content: text,

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, LogOut, Mic, Monitor, Moon, Palette, Sun, UserRound, Video, X } from "lucide-react";
 import { authClient, signOut } from "@/lib/auth-client";
 import { blurSupported, setPrefs, usePrefs, audioConstraints, videoConstraints, getPrefs, type Prefs } from "@/lib/prefs";
-import { useAudioLevel } from "../meeting/use-local-media";
+import { useAudioLevel } from "../meeting/audio-level";
 import { ProfileCard, type Presence } from "../profile-card";
 import type { Me } from "../profile-dialog";
 import { Avatar } from "../avatar";
@@ -178,6 +178,8 @@ function ProfileTab({ me }: { me: Me }) {
   const [bio, setBio] = useState("");
   const [banner, setBanner] = useState<string | null>(null);
   const [custom, setCustom] = useState("");
+  const [tag, setTag] = useState("");
+  const [err, setErr] = useState<string | null>(null);
   const [status, setStatus] = useState<Presence>("online");
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [created, setCreated] = useState(0);
@@ -185,7 +187,7 @@ function ProfileTab({ me }: { me: Me }) {
     let off = false;
     fetch(`/api/users/${me.id}`).then((r) => r.json()).then((d) => {
       if (off) return;
-      setBio(d.bio ?? ""); setBanner(d.bannerColor); setCustom(d.customStatus ?? ""); setStatus(d.status); setCreated(d.createdAt); setLoaded(true);
+      setBio(d.bio ?? ""); setTag(d.tag ?? ""); setBanner(d.bannerColor); setCustom(d.customStatus ?? ""); setStatus(d.status); setCreated(d.createdAt); setLoaded(true);
     }).catch(() => setLoaded(true));
     return () => { off = true; };
   }, [me.id]);
@@ -201,7 +203,10 @@ function ProfileTab({ me }: { me: Me }) {
           onSubmit={async (e) => {
             e.preventDefault();
             setState("saving");
-            const r = await fetch("/api/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ bio, bannerColor: banner, customStatus: custom }) });
+            setErr(null);
+            const r = await fetch("/api/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ bio, bannerColor: banner, customStatus: custom, tag }) });
+            if (!r.ok) setErr((await r.json().catch(() => ({}))).error ?? "Kaydedilemedi");
+            else router.refresh();
             setState(r.ok ? "saved" : "idle");
           }}
         >
@@ -219,18 +224,27 @@ function ProfileTab({ me }: { me: Me }) {
               </label>
             </div>
           </div>
+          <label className="block">
+            <Label>Etiket</Label>
+            <div className="flex items-center gap-3">
+              <input value={tag} onChange={(e) => setTag(e.target.value.toLocaleUpperCase("tr").replace(/[^\p{L}\p{N}]/gu, "").slice(0, 6))}
+                placeholder="ör. FQAN" aria-label="Etiket" className={`${inputCls} max-w-40 font-bold uppercase tracking-wider`} />
+              <span className="text-sm text-muted">Adının yanında görünür (2–6 harf/rakam). Boş bırakırsan görünmez.</span>
+            </div>
+          </label>
           <label className="block"><Label>Özel durum</Label><input value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={80} placeholder="ör. Kod yazıyorum 🚀" className={inputCls} /></label>
           <label className="block">
             <Label>Hakkımda</Label>
             <textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} rows={4} placeholder="Kendinden biraz bahset" className={`${inputCls} resize-none`} />
             <span className="mt-1 block text-right text-xs text-muted">{bio.length}/300</span>
           </label>
+          {err && <p role="alert" className="text-sm text-danger">{err}</p>}
           <SaveBtn state={state} />
         </form>
         </div>
         <div>
           <Label>Önizleme</Label>
-          <ProfileCard p={{ id: me.id, name: me.name, username: me.username, image, status, customStatus: custom || null, bio: bio || null, bannerColor: banner, createdAt: created }} />
+          <ProfileCard p={{ id: me.id, name: me.name, username: me.username, image, tag: tag || null, status, customStatus: custom || null, bio: bio || null, bannerColor: banner, createdAt: created }} />
         </div>
       </div>
     </div>

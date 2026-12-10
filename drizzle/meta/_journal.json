@@ -57,6 +57,27 @@
       "when": 1796926666130,
       "tag": "0007_avatar",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796927021965,
+      "tag": "0008_meet_kaldir",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796927022843,
+      "tag": "0009_arkadas_dm_rol",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796928174561,
+      "tag": "0010_son_gorulme",
+      "breakpoints": true
     }
   ]
 }

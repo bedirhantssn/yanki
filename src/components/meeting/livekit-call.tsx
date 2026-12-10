@@ -124,7 +124,10 @@ function Inner({ room, join, onLeaveClick }: { room: MeetingRoom; join: LkJoin; 
     },
     toggleMic: () => { void toggleMic(); },
     toggleCam: () => { localParticipant.setCameraEnabled(!isCameraEnabled).catch(() => flash("Kameraya erişilemedi")); },
-    toggleScreen: () => { localParticipant.setScreenShareEnabled(!isScreenShareEnabled, { audio: true }).catch(() => {}); },
+    toggleScreen: () => { localParticipant.setScreenShareEnabled(!isScreenShareEnabled, {
+      // En fazla 1080p/15: yazılar net, hat ve işlemci rahat
+      audio: true, contentHint: "detail", resolution: { width: 1920, height: 1080, frameRate: 15 },
+    }).catch(() => {}); },
     setHand: (v) => { void localParticipant.setAttributes({ hand: v ? "1" : "" }); },
     leave: () => { onLeaveClick(); void lkRoom.disconnect(); },
     subscribeChat,

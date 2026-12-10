@@ -15,12 +15,12 @@ let failed = 0; const ok = (c, m) => { console.log((c ? "GEÇTİ " : "KALDI ") +
   await p.waitForSelector("text=E-posta gönderimi bu sitede henüz açılmadı");
   ok(!(await p.isVisible("button:has-text('Bağlantı gönder')")), "E-posta servisi yokken şifre sıfırlama dürüstçe 'gönderemiyoruz' diyor");
 
-  await p.goto(BASE + "/abc-defg-hij");
+  await p.goto(BASE + "/davet/Abcdefgh");
   const og = await p.evaluate(() => ({
     image: document.querySelector("meta[property='og:image']")?.content,
     title: document.querySelector("meta[property='og:title']")?.content,
   }));
-  ok(!!og.image && og.image.startsWith("http") && og.title === "Görüşmeye katıl — TopXCosmun", "Oda bağlantısında paylaşım kartı var " + JSON.stringify(og));
+  ok(!!og.image && og.image.startsWith("http") && og.title === "Bir Evren'e davet edildin — TopXCosmun", "Davet bağlantısında paylaşım kartı var " + JSON.stringify(og));
   const img = await fetch(og.image.replace(/^https?:\/\/[^/]+/, BASE));
   ok(img.status === 200 && img.headers.get("content-type") === "image/png", "Paylaşım görseli üretiliyor (PNG)");
   require("fs").writeFileSync("docs/paylasim-karti.png", Buffer.from(await img.arrayBuffer()));

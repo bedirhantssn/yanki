@@ -1,6 +1,6 @@
 # TopXCosmun
 
-İndirmeden, kurulumsuz: bağlantıyla görüntülü ve sesli görüşme. Kalıcı odalar ve sınırsız dinleyicili sahne. Ayrıntılı plan: [PLAN.md](PLAN.md)
+Tarayıcıda çalışan, Discord tarzı topluluk ve sesli sohbet uygulaması: Evrenler (yazı/ses kanalları, roller), arkadaşlar, özel mesajlar ve ekran yayını. Ayrıntılı plan: [PLAN.md](PLAN.md)
 
 ## İki görüşme modu
 
@@ -40,7 +40,11 @@ Sunucuya kurulum için: [DEPLOY.md](DEPLOY.md) (Docker + otomatik HTTPS, LiveKit
   - `src/db/schema.ts` — Drizzle veritabanı şeması
   - `src/lib/rooms.ts` — oda kodu üretme, oda oluşturma/listeleme
   - `src/app/[code]/page.tsx` — oda sayfası (`/abc-defg-hij`)
-  - `src/components/meeting/` — katılmadan önce kontrol (`meeting.tsx`), ortak görüşme arayüzü (`call-ui.tsx`),
+  - `src/components/app/voice-host.tsx` — ses bağlantısının evi (tüm ekranları sarar; gezinirken kopmaz)
+  - `src/components/home/` — ana ekran: arkadaşlar, DM'ler, "Şimdi Aktif"
+  - `src/components/space/` — Evren ekranı, yazı kanalı, Evren ayarları (roller, üyeler), alt panel
+  - `src/lib/friends.ts`, `src/lib/roles.ts`, `src/lib/permissions.ts` — arkadaşlık/DM, roller ve yetkiler
+  - `src/components/meeting/` — ses kanalına bağlanma (`meeting.tsx`), ortak görüşme arayüzü (`call-ui.tsx`),
     LiveKit adaptörü (`livekit-call.tsx`), sunucusuz adaptör (`p2p-call.tsx`) ve WebRTC motoru (`mesh.ts`)
   - `src/lib/livekit.ts` — LiveKit anahtarı (token) ve rol izinleri (sahip / konuşmacı / dinleyici)
   - `src/lib/p2p.ts` — sunucusuz mod: katılımcı kaydı, sinyal mesajları, moderasyon
@@ -58,11 +62,10 @@ Sunucuya kurulum için: [DEPLOY.md](DEPLOY.md) (Docker + otomatik HTTPS, LiveKit
 
 ```bash
 pnpm build && pnpm start   # ayrı terminalde
-node e2e/flow.e2e.cjs                     # tek kişilik akış
-node e2e/p2p.e2e.cjs                      # sunucusuz görüşme (LIVEKIT_* tanımsız olmalı)
-node e2e/p2p-extra.e2e.cjs                # 7 kişilik oda, kurulamayan bağlantı uyarısı
+node e2e/friends.e2e.cjs                  # arkadaşlar, DM + arama, etiket, roller, yayın düzeni
+node e2e/space.e2e.cjs                    # Evren: davet, yazı/ses kanalı, üyelik denetimi
+node e2e/social.e2e.cjs                   # profil, durum, ayarlar, sustur/sağırlaştır
+node e2e/p2p-extra.e2e.cjs                # 7 kişilik ses kanalı, kurulamayan bağlantı uyarısı
 node e2e/pages.e2e.cjs                    # 404, e-posta servisi yokken şifre sıfırlama, paylaşım kartı
 node e2e/limits.e2e.cjs                   # hız sınırları, temizlik (NODE_ENV=production, CRON_SECRET=yerel-cron-test)
-node e2e/call.e2e.cjs                     # LiveKit ile görüşme (LiveKit çalışıyor olmalı)
-YANKI_SERVER_LOG=sunucu.log node e2e/extras.e2e.cjs   # şifre sıfırlama, bekleme odası, moderasyon, telefon
 ```

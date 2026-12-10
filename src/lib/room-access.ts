@@ -2,17 +2,18 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { getSession } from "./session";
 import { getRoomByCode, type Room } from "./rooms";
+import { roomAccess } from "./spaces";
 
 type Ok = { room: Room; session: NonNullable<Awaited<ReturnType<typeof getSession>>>; error?: undefined };
 type Err = { error: NextResponse };
 
-/** Yalnızca oda sahibinin yapabileceği işlemler için. */
-export async function requireOwner(code: string): Promise<Ok | Err> {
+/** Görüşmede moderatörlük gerektiren işlemler (susturma, atma, sahnede söz verme). */
+export async function requireModerator(code: string): Promise<Ok | Err> {
   const [room, session] = await Promise.all([getRoomByCode(code), getSession()]);
-  if (!room) return { error: NextResponse.json({ error: "Oda bulunamadı" }, { status: 404 }) };
-  if (!session || session.user.id !== room.ownerId) {
-    return { error: NextResponse.json({ error: "Yalnızca oda sahibi yapabilir" }, { status: 403 }) };
-  }
+  if (!room) return { error: NextResponse.json({ error: "Kanal bulunamadı" }, { status: 404 }) };
+  if (!session) return { error: NextResponse.json({ error: "Giriş yapmalısın" }, { status: 401 }) };
+  const a = await roomAccess(room, session.user.id);
+  if (!a.ok || !a.moderator) return { error: NextResponse.json({ error: "Bunun için yetkin yok" }, { status: 403 }) };
   return { room, session };
 }
 

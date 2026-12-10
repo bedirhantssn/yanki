@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getSession } from "@/lib/session";
+import { areFriends } from "@/lib/friends";
 
 /**
- * Profil kartı. Yalnızca kendine ya da aynı Evren'de bulunduğun kişilere açık
+ * Profil kartı. Yalnızca kendine, arkadaşlarına ya da aynı Evren'de bulunduğun kişilere açık
  * (rastgele birinin profili kimlik numarasıyla taranamasın).
  */
 export async function GET(_req: Request, ctx: RouteContext<"/api/users/[id]">) {
@@ -15,11 +16,11 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/users/[id]">) {
   if (id !== session.user.id) {
     const mine = db.select({ s: m.spaceId }).from(m).where(eq(m.userId, session.user.id));
     const [shared] = await db.select({ s: m.spaceId }).from(m).where(and(eq(m.userId, id), inArray(m.spaceId, mine))).limit(1);
-    if (!shared) return NextResponse.json({ error: "Profil bulunamadı" }, { status: 404 });
+    if (!shared && !(await areFriends(session.user.id, id))) return NextResponse.json({ error: "Profil bulunamadı" }, { status: 404 });
   }
   const u = schema.user;
   const [p] = await db.select({
-    id: u.id, name: u.name, image: u.image, username: u.username, displayUsername: u.displayUsername, status: u.status, customStatus: u.customStatus,
+    id: u.id, name: u.name, image: u.image, tag: u.tag, username: u.username, displayUsername: u.displayUsername, status: u.status, customStatus: u.customStatus,
     bio: u.bio, bannerColor: u.bannerColor, createdAt: u.createdAt,
   }).from(u).where(eq(u.id, id)).limit(1);
   if (!p) return NextResponse.json({ error: "Profil bulunamadı" }, { status: 404 });

@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useState, useSyncExternalStore } from "react";
-import { Check, Link2 } from "lucide-react";
+import { useCallback, useSyncExternalStore } from "react";
 
 export function CircleBtn({ children, label, onClick, off, active, disabled }: {
   children: React.ReactNode; label: string; onClick?: () => void; off?: boolean; active?: boolean; disabled?: boolean;
@@ -30,23 +29,6 @@ export function PanelBtn({ children, label, onClick, active, badge = 0 }: { chil
       )}
     </button>
   );
-}
-
-export function CopyLink({ link, onCopied }: { link: string; onCopied?: () => void }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); onCopied?.(); setTimeout(() => setCopied(false), 1500); }}
-      className="mt-3 flex w-full items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-left text-sm hover:bg-surface-3"
-    >
-      <span className="min-w-0 flex-1 truncate font-mono text-xs">{link.replace(/^https?:\/\//, "")}</span>
-      {copied ? <Check size={16} className="text-success" /> : <Link2 size={16} className="text-primary" />}
-    </button>
-  );
-}
-
-export function useLink(code: string) {
-  return useSyncExternalStore(() => () => {}, () => `${window.location.origin}/${code}`, () => `/${code}`);
 }
 
 export function useClock() {

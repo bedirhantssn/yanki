@@ -7,6 +7,7 @@ import { AvatarWithStatus, presenceLabel, type Presence } from "../profile-card"
 import { SettingsModal, type SettingsTab } from "../settings/settings-modal";
 import type { Me } from "../profile-dialog";
 import { toggleDeafen, toggleMute, useVoice } from "@/lib/voice-store";
+import { useVoiceHost } from "../app/voice-host";
 
 const STATUSES: { v: Exclude<Presence, "offline">; d: string }[] = [
   { v: "online", d: "" },
@@ -84,11 +85,13 @@ function AvatarDot({ presence }: { presence: Presence }) {
   return <span className={`block h-2.5 w-2.5 rounded-full ${cls}`} />;
 }
 
-/** "Ses bağlantısı kuruldu" paneli: süre, kamera, ekran paylaşımı, ayrıl. */
-export function VoicePanel({ channelName, spaceName, href, onLeave }: { channelName: string; spaceName: string; href: string; onLeave: () => void }) {
+/** "Ses bağlantısı kuruldu" paneli: süre, kamera, ekran paylaşımı, ayrıl. Bağlı değilken görünmez. */
+export function VoicePanel() {
+  const host = useVoiceHost();
   const voice = useVoice();
   const c = voice.call;
   const elapsed = useElapsed(c?.since);
+  if (!host.voice || !host.connected) return null;
   const small = "flex h-9 flex-1 items-center justify-center rounded-lg bg-surface-3 transition hover:brightness-125";
   return (
     <div className="mx-2 mb-2 rounded-2xl border border-success/25 bg-success/[0.07] p-2.5" data-testid="voice-bar">
@@ -97,11 +100,11 @@ export function VoicePanel({ channelName, spaceName, href, onLeave }: { channelN
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13px] font-semibold text-success">Ses bağlantısı kuruldu</div>
           <div className="flex items-center gap-2 text-xs text-muted">
-            <Link href={href} className="min-w-0 truncate hover:text-text hover:underline">{channelName} / {spaceName}</Link>
+            <Link href={host.voice.href} className="min-w-0 truncate hover:text-text hover:underline">{host.voice.title} / {host.voice.subtitle}</Link>
             <span className="ml-auto shrink-0 font-mono tabular-nums" aria-label="Görüşme süresi">{elapsed}</span>
           </div>
         </div>
-        <button onClick={onLeave} title="Ses kanalından ayrıl" aria-label="Ses kanalından ayrıl" className="shrink-0 rounded-lg p-1.5 text-muted hover:bg-danger/15 hover:text-danger">
+        <button onClick={host.leave} title="Ses kanalından ayrıl" aria-label="Ses kanalından ayrıl" className="shrink-0 rounded-lg p-1.5 text-muted hover:bg-danger/15 hover:text-danger">
           <PhoneOff size={18} />
         </button>
       </div>
@@ -110,7 +113,7 @@ export function VoicePanel({ channelName, spaceName, href, onLeave }: { channelN
           <button onClick={c.toggleCam} className={`${small} ${c.cam ? "text-success" : ""}`} aria-label={c.cam ? "Kamerayı kapat" : "Kamerayı aç"} title={c.cam ? "Kamerayı kapat" : "Kamerayı aç"}>
             {c.cam ? <Video size={17} /> : <VideoOff size={17} />}
           </button>
-          <button onClick={c.toggleScreen} className={`${small} ${c.screen ? "text-success" : ""}`} aria-label={c.screen ? "Sunmayı durdur" : "Ekranını paylaş"} title={c.screen ? "Sunmayı durdur" : "Ekranını paylaş"}>
+          <button onClick={c.toggleScreen} className={`${small} ${c.screen ? "text-success" : ""}`} aria-label={c.screen ? "Yayını durdur" : "Ekranını paylaş"} title={c.screen ? "Yayını durdur" : "Ekranını paylaş (yayın aç)"}>
             {c.screen ? <MonitorX size={17} /> : <MonitorUp size={17} />}
           </button>
         </div>

@@ -10,7 +10,7 @@ const STATUSES = new Set(["online", "idle", "dnd", "invisible"]);
 export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Giriş yapmalısın" }, { status: 401 });
-  const [u] = await db.select({ status: schema.user.status, customStatus: schema.user.customStatus, bio: schema.user.bio, bannerColor: schema.user.bannerColor })
+  const [u] = await db.select({ status: schema.user.status, customStatus: schema.user.customStatus, bio: schema.user.bio, bannerColor: schema.user.bannerColor, tag: schema.user.tag })
     .from(schema.user).where(eq(schema.user.id, session.user.id)).limit(1);
   return NextResponse.json(u);
 }
@@ -18,7 +18,7 @@ export async function GET() {
 export async function PATCH(req: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Giriş yapmalısın" }, { status: 401 });
-  const b = await readJson<{ status: string; customStatus: string | null; bio: string | null; bannerColor: string | null }>(req);
+  const b = await readJson<{ status: string; customStatus: string | null; bio: string | null; bannerColor: string | null; tag: string | null }>(req);
   const set: Partial<typeof schema.user.$inferInsert> = {};
   if (b.status !== undefined) {
     if (typeof b.status !== "string" || !STATUSES.has(b.status)) return NextResponse.json({ error: "Geçersiz durum" }, { status: 400 });
@@ -30,6 +30,12 @@ export async function PATCH(req: Request) {
   if (b.bannerColor !== undefined) {
     if (b.bannerColor !== null && !/^#[0-9a-fA-F]{6}$/.test(String(b.bannerColor))) return NextResponse.json({ error: "Geçersiz renk" }, { status: 400 });
     set.bannerColor = b.bannerColor;
+  }
+  if (b.tag !== undefined) {
+    // Etiket: 2–6 harf/rakam, büyük harfe çevrilir ("fqan" → "FQAN"); boş bırakılırsa kaldırılır
+    const t = typeof b.tag === "string" ? b.tag.trim().toLocaleUpperCase("tr") : "";
+    if (t && !/^[\p{L}\p{N}]{2,6}$/u.test(t)) return NextResponse.json({ error: "Etiket 2–6 harf ya da rakam olmalı" }, { status: 400 });
+    set.tag = t || null;
   }
   if (!Object.keys(set).length) return NextResponse.json({ error: "Değişiklik yok" }, { status: 400 });
   await db.update(schema.user).set({ ...set, updatedAt: new Date() }).where(eq(schema.user.id, session.user.id));

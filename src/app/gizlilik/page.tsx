@@ -26,15 +26,14 @@ export default function PrivacyPage() {
         <Section title="2. Hangi verileri işliyoruz?">
           <ul>
             <li><b>Hesap bilgileri</b> (hesap açarsan): görünen ad, kullanıcı adı, e-posta adresi, şifrenin geri döndürülemez özeti (şifrenin kendisi saklanmaz). Google ile girersen Google&apos;ın paylaştığı ad, e-posta ve profil bilgisi.</li>
-            <li><b>Misafir bilgileri</b>: görüşmeye katılırken yazdığın ad.</li>
             <li><b>Görüşme verileri</b>: ses, görüntü ve ekran paylaşımı görüşme sırasında anlık olarak iletilir; <b>TopXCosmun bunları kaydetmez</b>.</li>
-            <li><b>Mesajlar</b>: kalıcı odalarda yazılan mesajlar, yazanın adıyla birlikte saklanır ve odaya katılan herkes görebilir. Tek seferlik görüşmelerdeki mesajlar saklanmaz.</li>
+            <li><b>Mesajlar</b>: kanallarda ve özel mesajlarda yazılan mesajlar, yazanın adıyla birlikte saklanır ve kanala erişimi olan herkes (özel mesajlarda yalnızca iki taraf) görebilir.</li>
             <li><b>Teknik veriler</b>: oturum için IP adresi ve tarayıcı bilgisi, oluşturduğun ve girdiğin odaların listesi.</li>
           </ul>
         </Section>
 
         <Section title="3. Amaç ve hukuki sebep">
-          <p>Veriler; hesabının oluşturulması ve güvenliği, görüşme hizmetinin sunulması, kalıcı oda sohbetinin tutulması ve kötüye kullanımın önlenmesi amacıyla, KVKK m.5/2-c (sözleşmenin ifası) ve m.5/2-f (meşru menfaat) hukuki sebeplerine dayanılarak işlenir.</p>
+          <p>Veriler; hesabının oluşturulması ve güvenliği, görüşme hizmetinin sunulması, kanal ve özel mesaj sohbetinin tutulması ve kötüye kullanımın önlenmesi amacıyla, KVKK m.5/2-c (sözleşmenin ifası) ve m.5/2-f (meşru menfaat) hukuki sebeplerine dayanılarak işlenir.</p>
         </Section>
 
         <Section title="4. Kimlere aktarılıyor?">
@@ -49,7 +48,7 @@ export default function PrivacyPage() {
         <Section title="5. Ne kadar süre saklıyoruz?">
           <ul>
             <li>Hesap bilgileri: hesabını silene kadar.</li>
-            <li>Kalıcı oda mesajları: oda silinene kadar.</li>
+            <li>Kanal mesajları: kanal ya da Evren silinene kadar; özel mesajlar: hesap silinene kadar.</li>
             <li>Oturum kayıtları: en fazla 30 gün.</li>
             <li>Katılma istekleri (bekleme odası): 30 dakika sonra geçersiz olur.</li>
           </ul>

@@ -13,7 +13,7 @@ async function register(b, opts, name) {
   await p.goto(BASE + "/kayit");
   await p.fill("input[name=name]", name); await p.fill("input[name=username]", u);
   await p.fill("input[name=email]", u + "@example.com"); await p.fill("input[name=password]", "gizlisifre123");
-  await p.click("button:has-text('Kayıt ol')"); await p.waitForURL(BASE + "/");
+  await p.click("button:has-text('Kayıt ol')"); await p.waitForURL(BASE + "/me");
   return p;
 }
 
@@ -23,7 +23,7 @@ async function register(b, opts, name) {
 
   // ── Evren oluştur
   const a = await register(b, opts, "Emre Metin");
-  await a.click("button:has-text('Evren oluştur')");
+  await a.click("[aria-label='Evren oluştur']");
   await a.fill("input[name=space]", "Kod Kulübü");
   await a.click("[role=dialog] button:has-text('Evren oluştur')");
   await a.waitForURL(/\/e\/[^/]+\/[^/]+$/);
@@ -106,16 +106,13 @@ async function register(b, opts, name) {
   ok(denied, "Üye olmayan Evren sayfasını açamıyor");
   ok(await c.evaluate(async (u) => (await fetch(u.replace(/^(.*\/e\/[^/]+).*$/, "$1").replace("/e/", "/api/spaces/") + "/state")).status, spaceUrl) === 404, "Üye olmayan Evren verisini alamıyor (404)");
   const code = await bb.evaluate(async () => (await (await fetch(location.pathname.replace(/^\/e\/([^/]+).*$/, "/api/spaces/$1/state"))).json()).channels.find((x) => x.kind === "voice").roomCode);
-  await c.goto(BASE + "/" + code);
-  ok(await c.waitForSelector("text=Bu kanal bir Evren'e ait", { timeout: 10000 }).then(() => true, () => false), "Üye olmayan, ses kanalının oda bağlantısıyla giremiyor");
   const tok = await c.evaluate(async (cd) => (await fetch(`/api/rooms/${cd}/token`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, code);
   ok(tok === 403, "Üye olmayana katılım anahtarı verilmiyor (403)");
 
-  // ── Ana sayfada Evrenlerim
-  await a.goto(BASE + "/");
-  const listed = await a.waitForSelector("section[aria-label=Evrenlerim] a:has-text('Kod Kulübü')", { timeout: 10000 }).then(() => true, () => false);
-  ok(listed, "Ana sayfada Evrenlerim listesinde görünüyor");
-  await a.screenshot({ path: D + "evren-ana-sayfa.png" });
+  // ── Sol şeritte Evren görünüyor
+  await a.goto(BASE + "/me");
+  ok(await a.waitForSelector("[aria-label='Evrenler'] a[aria-label='Kod Kulübü']", { timeout: 10000 }).then(() => true, () => false), "Sol şeritte Evren simgesi var");
+  await a.screenshot({ path: D + "ana-ekran.png" });
 
   await b.close();
   console.log(failed ? `\n${failed} test KALDI` : "\nTüm testler geçti");

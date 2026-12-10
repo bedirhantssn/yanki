@@ -36,7 +36,7 @@ export function ForgotPasswordForm({ mailEnabled }: { mailEnabled: boolean }) {
     // E-posta servisi kurulmadıysa bağlantı gönderilemez; kullanıcıyı boşuna bekletme
     return (
       <Card title="Şifremi unuttum" subtitle="E-posta gönderimi bu sitede henüz açılmadı, bu yüzden sıfırlama bağlantısı gönderemiyoruz.">
-        <p className="text-center text-sm text-muted">Şifreni hatırlamıyorsan site yöneticisine yaz. Hesap açmadan da misafir olarak görüşmelere katılabilirsin.</p>
+        <p className="text-center text-sm text-muted">Şifreni hatırlamıyorsan site yöneticisine yaz. </p>
         <p className="mt-6 text-center text-sm"><Link href="/giris" className="text-primary hover:underline">Girişe dön</Link></p>
       </Card>
     );

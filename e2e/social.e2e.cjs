@@ -14,7 +14,7 @@ async function register(b, opts, name) {
   await p.goto(BASE + "/kayit");
   await p.fill("input[name=name]", name); await p.fill("input[name=username]", u);
   await p.fill("input[name=email]", u + "@example.com"); await p.fill("input[name=password]", "gizlisifre123");
-  await p.click("button:has-text('Kayıt ol')"); await p.waitForURL(BASE + "/");
+  await p.click("button:has-text('Kayıt ol')"); await p.waitForURL(BASE + "/me");
   return p;
 }
 

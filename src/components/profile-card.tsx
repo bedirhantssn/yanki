@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { Avatar } from "./avatar";
 import { Portal } from "./portal";
+import { TagBadge } from "./name";
 
 export type Presence = "online" | "idle" | "dnd" | "invisible" | "offline";
 export const presenceLabel: Record<Presence, string> = {
@@ -34,7 +35,7 @@ export function AvatarWithStatus({ name, seed, src, size, presence, ring }: { na
 }
 
 export type Profile = {
-  id: string; name: string; username: string | null; image?: string | null; status: Presence; customStatus: string | null;
+  id: string; name: string; username: string | null; image?: string | null; tag?: string | null; status: Presence; customStatus: string | null;
   bio: string | null; bannerColor: string | null; createdAt: number;
 };
 
@@ -52,7 +53,7 @@ export function ProfileCard({ p }: { p: Profile }) {
             <AvatarWithStatus name={p.name} seed={p.id} src={p.image} size={80} presence={p.status} />
           </span>
         </div>
-        <h3 className="text-xl font-bold tracking-tight">{p.name}</h3>
+        <h3 className="flex items-center text-xl font-bold tracking-tight">{p.name}<TagBadge tag={p.tag} /></h3>
         {p.username && <p className="text-sm text-muted">@{p.username}</p>}
         {p.customStatus && <p className="mt-2 rounded-xl bg-surface-2 px-3 py-2 text-sm">{p.customStatus}</p>}
         <div className="mt-4 space-y-3 rounded-2xl bg-black/20 p-4 text-sm">

@@ -6,6 +6,9 @@ import { createRoom } from "./rooms";
 import { mediaMode } from "./p2p";
 import { TrackSource } from "livekit-server-sdk";
 import { roomService } from "./livekit";
+import { listRoles, memberRoles, permsOf } from "./roles";
+import { has, PERM } from "./permissions";
+import { dmForRoom, touchPresence } from "./friends";
 
 const { space, spaceMember, channel, room, user, roomPeer } = schema;
 
@@ -116,12 +119,16 @@ export async function spaceState(spaceId: string, meId: string) {
   await db.update(spaceMember).set({ lastSeenAt: new Date() })
     .where(and(eq(spaceMember.spaceId, spaceId), eq(spaceMember.userId, meId), lt(spaceMember.lastSeenAt, new Date(Date.now() - 20_000))));
 
-  const [channels, members] = await Promise.all([
+  await touchPresence(meId);
+  const [channels, members, roles, mroles, mine] = await Promise.all([
     listChannels(spaceId),
-    db.select({ id: user.id, name: user.name, image: user.image, role: spaceMember.role, lastSeenAt: spaceMember.lastSeenAt, status: user.status, customStatus: user.customStatus })
+    db.select({ id: user.id, name: user.name, image: user.image, tag: user.tag, role: spaceMember.role, lastSeenAt: user.lastSeenAt, status: user.status, customStatus: user.customStatus })
       .from(spaceMember).innerJoin(user, eq(user.id, spaceMember.userId))
       .where(eq(spaceMember.spaceId, spaceId))
-      .orderBy(desc(spaceMember.lastSeenAt)).limit(500),
+      .orderBy(desc(user.lastSeenAt)).limit(500),
+    listRoles(spaceId),
+    memberRoles(spaceId),
+    permsOf(spaceId, meId),
   ]);
   const now = Date.now();
   const voice = await voiceOccupants(spaceId, channels.filter((c) => c.kind !== "text").map((c) => c.roomCode));
@@ -130,12 +137,14 @@ export async function spaceState(spaceId: string, meId: string) {
     members: members.map((m) => {
       const me = m.id === meId;
       // Görünmez: başkalarına çevrimdışı. Kendine gerçek durumunu gösteririz.
-      const online = me || (m.status !== "invisible" && now - m.lastSeenAt.getTime() < ONLINE_MS);
+      const online = me || (m.status !== "invisible" && !!m.lastSeenAt && now - m.lastSeenAt.getTime() < ONLINE_MS);
       type P = "online" | "idle" | "dnd" | "invisible" | "offline";
       const presence: P = !online ? "offline" : m.status === "invisible" ? (me ? "invisible" : "offline") : (m.status as P);
-      return { id: m.id, name: m.name, image: m.image, role: m.role, online: presence !== "offline", presence, customStatus: m.customStatus };
+      return { id: m.id, name: m.name, image: m.image, tag: m.tag, role: m.role, roleIds: mroles.get(m.id) ?? [], online: presence !== "offline", presence, customStatus: m.customStatus };
     }),
     voice, // oda kodu → içerideki kişiler
+    roles: roles.map((r) => ({ id: r.id, name: r.name, color: r.color, position: r.position, permissions: r.permissions, hoist: r.hoist })),
+    me: { perms: mine.perms, top: mine.top, owner: mine.owner },
   };
 }
 
@@ -167,11 +176,19 @@ async function voiceOccupants(spaceId: string, codes: string[]): Promise<Record<
   return out;
 }
 
-/** Bir kanaldaki odanın Evren üyeliğini kontrol eder (oda bir Evren'e aitse). */
-export async function canEnterRoom(roomSpaceId: string | null, userId: string | null | undefined) {
-  if (!roomSpaceId) return true;
-  if (!userId) return false;
-  return !!(await getMembership(roomSpaceId, userId));
+/**
+ * Odaya kim girebilir? Evren kanalı → üyeler; DM → iki taraf. moderator: görüşmede susturma/atma yetkisi.
+ */
+export async function roomAccess(r: { id: string; spaceId: string | null; ownerId: string }, userId: string):
+  Promise<{ ok: true; moderator: boolean } | { ok: false; error: string }> {
+  if (r.spaceId) {
+    if (!(await getMembership(r.spaceId, userId))) return { ok: false, error: "Bu kanala yalnızca Evren üyeleri girebilir" };
+    const p = await permsOf(r.spaceId, userId);
+    return { ok: true, moderator: has(p.perms, PERM.MUTE_MEMBERS) };
+  }
+  const d = await dmForRoom(r.id);
+  if (d && (d.userA === userId || d.userB === userId)) return { ok: true, moderator: false };
+  return { ok: false, error: "Bu görüşmeye giremezsin" };
 }
 
 /** Oda bir Evren kanalına aitse kanalın kimliği. */

@@ -16,14 +16,15 @@ export const initials = (name: string) =>
   name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toLocaleUpperCase("tr")).join("") || "?";
 
 /**
- * Kullanıcı kimliği → profil resmi adresi. Evren ekranı üyelerin resimlerini buraya koyar;
- * böylece mesajlar, ses kanalı listesi ve görüşme kutucukları resmi ayrıca sormadan gösterir.
+ * Kullanıcı kimliği → profil resmi, etiket ve rol rengi. Evren/ana ekran bildiği kişileri buraya koyar;
+ * böylece mesajlar, ses kanalı listesi ve görüşme kutucukları bunları ayrıca sormadan gösterir.
  */
-export const AvatarImages = createContext<Map<string, string>>(new Map());
+export type PersonMeta = { image?: string | null; tag?: string | null; color?: string | null };
+export const PeopleMeta = createContext<Map<string, PersonMeta>>(new Map());
 
 export function Avatar({ name, seed, src, size = 36, className = "" }: { name: string; seed?: string; src?: string | null; size?: number; className?: string }) {
-  const images = useContext(AvatarImages);
-  const url = src ?? (seed ? images.get(seed) : undefined);
+  const meta = useContext(PeopleMeta);
+  const url = src ?? (seed ? meta.get(seed)?.image : undefined);
   const [broken, setBroken] = useState<string | null>(null);
   if (url && broken !== url) {
     return (

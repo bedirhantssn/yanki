@@ -25,25 +25,25 @@ let failed = 0; const ok = (c, m) => { console.log((c ? "GEÇTİ " : "KALDI ") +
   await p.goto(BASE + "/kayit");
   await p.fill("input[name=name]", "Hız Test"); await p.fill("input[name=username]", u);
   await p.fill("input[name=email]", u + "@example.com"); await p.fill("input[name=password]", "gizlisifre123");
-  await p.click("button:has-text('Kayıt ol')"); await p.waitForURL(BASE + "/");
-  await p.click("button:has-text('Yeni görüşme')"); await p.click("text=Hemen başlat");
-  await p.waitForURL(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/);
-  const code = p.url().split("/").pop();
-  const tok = await p.evaluate(async (c) => (await (await fetch(`/api/rooms/${c}/token`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json()).token, code);
-  const st = await p.evaluate(async ([c, t]) => {
+  await p.click("button:has-text('Kayıt ol')"); await p.waitForURL(BASE + "/me");
+  // Evren kanalına 10 mesaj
+  const st = await p.evaluate(async () => {
+    const j = (r) => r.json();
+    const id = (await j(await fetch("/api/spaces", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Hız" }) }))).id;
+    const ch = (await j(await fetch(`/api/spaces/${id}/state`))).channels.find((c) => c.kind === "text").id;
     const out = [];
-    for (let i = 0; i < 10; i++) out.push((await fetch(`/api/rooms/${c}/messages`, { method: "POST", headers: { authorization: "Bearer " + t, "content-type": "application/json" }, body: JSON.stringify({ text: "m" + i }) })).status);
+    for (let i = 0; i < 10; i++) out.push((await fetch(`/api/spaces/${id}/channels/${ch}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "m" + i }) })).status);
     return out;
-  }, [code, tok]);
+  });
   ok(st.slice(0, 8).every((s) => s === 200) && st.slice(8).every((s) => s === 429), "Sohbet: 10 saniyede 8 mesajdan sonrası 429 " + st.join(","));
 
-  // Kilitli oda: katılma isteği sınırı (IP başına dakikada 5)
-  await p.evaluate(async (c) => fetch(`/api/rooms/${c}/lock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ locked: true }) }), code);
-  const rq = [];
-  for (let i = 0; i < 7; i++) rq.push((await fetch(`${BASE}/api/rooms/${code}/requests`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": "10.7.7.7" }, body: JSON.stringify({ name: "Spam" + i }) })).status);
-  ok(rq.slice(0, 5).every((s) => s === 200) && rq.slice(5).every((s) => s === 429), "Bekleme odası: dakikada 5 istekten sonrası 429 " + rq.join(","));
-  const other = await fetch(`${BASE}/api/rooms/${code}/requests`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": "10.8.8.8" }, body: JSON.stringify({ name: "Başkası" }) });
-  ok(other.status === 200, "Bekleme odası: başka IP'den gelen etkilenmiyor");
+  // Arkadaşlık isteği sınırı: 10 dakikada 20
+  const fr = await p.evaluate(async () => {
+    const out = [];
+    for (let i = 0; i < 22; i++) out.push((await fetch("/api/friends", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "yok_" + i }) })).status);
+    return out;
+  });
+  ok(fr.slice(0, 20).every((s) => s === 400) && fr.slice(20).every((s) => s === 429), "Arkadaşlık isteği: 20'den sonrası 429 " + fr.join(","));
   await b.close();
   console.log(failed ? `${failed} KALDI` : "Tüm testler geçti"); process.exitCode = failed ? 1 : 0;
 })().catch((e) => { console.error(e); process.exit(1); });

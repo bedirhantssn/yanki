@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
-// Ana sayfa ve odalar herkese açık (misafirler bağlantıyla katılabilir).
+// Tanıtım sayfası ve davet sayfaları herkese açık; uygulama ekranları kendi içinde girişi kontrol eder.
 // Burada yalnızca giriş yapmış kullanıcıyı giriş/kayıt sayfasından uzaklaştırıyoruz.
 export function proxy(req: NextRequest) {
   if (getSessionCookie(req)) {

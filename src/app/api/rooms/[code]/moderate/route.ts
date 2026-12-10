@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { readJson, requireOwner } from "@/lib/room-access";
+import { readJson, requireModerator } from "@/lib/room-access";
 import { moderate } from "@/lib/livekit";
 import { mediaMode, p2pModerate } from "@/lib/p2p";
 
-/** Oda sahibi: birini görüşmeden çıkar ("kick") veya mikrofonunu kapat ("mute"). */
+/** Moderatör (Evren sahibi ya da "Üyeleri sustur" yetkisi): birini kanaldan at ("kick") ya da mikrofonunu kapat ("mute"). */
 export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/moderate">) {
-  const a = await requireOwner((await ctx.params).code);
+  const a = await requireModerator((await ctx.params).code);
   if (a.error) return a.error;
   const { identity, action } = await readJson<{ identity: string; action: string }>(req);
   if (typeof identity !== "string" || (action !== "kick" && action !== "mute")) {

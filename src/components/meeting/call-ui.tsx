@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  Mic, MicOff, Video, VideoOff, MonitorUp, MonitorX, Hand, PhoneOff, MessageSquare, Users, Info, X, Send,
-  Headphones, Loader2, ChevronLeft, ChevronRight, ArrowUpCircle, ArrowDownCircle, WifiOff, Lock, LockOpen, UserX, UserCheck,
+  Mic, MicOff, Video, VideoOff, MonitorUp, MonitorX, Hand, PhoneOff, MessageSquare, Users, X, Send,
+  Headphones, Loader2, ChevronLeft, ChevronRight, ArrowUpCircle, ArrowDownCircle, WifiOff, UserX,
 } from "lucide-react";
 import { Avatar } from "../avatar";
-import { CircleBtn, CopyLink, PanelBtn, timeOf, useCanShareScreen, useClock, useIsMobile, useLink } from "./ui";
+import { CircleBtn, PanelBtn, timeOf, useCanShareScreen, useClock, useIsMobile } from "./ui";
 import type { MeetingRoom } from "./meeting";
 import type { ChatMessage } from "@/lib/chat-types";
 
@@ -54,7 +54,7 @@ export function useToast() {
   return { toast, flash };
 }
 
-type Panel = "chat" | "people" | "info" | null;
+type Panel = "chat" | "people" | null;
 const PAGE = 16;
 const PAGE_MOBILE = 6;
 
@@ -66,8 +66,6 @@ export function CallUI({ room, role, model, toast, flash }: {
 
   const [panel, setPanel] = useState<Panel>(null);
   const [page, setPage] = useState(0);
-  const [welcomeClosed, setWelcomeClosed] = useState(false);
-  const link = useLink(room.code);
   const clock = useClock();
 
   // Giriş/çıkış bildirimleri: kişi listesindeki değişiklikten
@@ -94,35 +92,10 @@ export function CallUI({ room, role, model, toast, flash }: {
     else flash("Dinleyicilere alındın");
   }, [canSpeak, flash, setHand, connected]);
 
-  // ── Oda sahibi: kilit, bekleme odası, moderasyon
+  // ── Moderatör (Evren sahibi / yetkili): susturma, kanaldan atma
   const amOwner = role === "owner";
-  const [locked, setLockedState] = useState(room.locked);
-  const [pending, setPending] = useState<{ id: string; name: string }[]>([]);
-  useEffect(() => {
-    if (!amOwner) return;
-    let stop = false;
-    const tick = async () => {
-      const r = await fetch(`/api/rooms/${room.code}/requests`).catch(() => null);
-      if (!stop && r?.ok) {
-        const d: { locked: boolean; pending: { id: string; name: string }[] } = await r.json();
-        setPending(d.pending);
-      }
-    };
-    tick();
-    const t = setInterval(tick, 2500);
-    return () => { stop = true; clearInterval(t); };
-  }, [amOwner, room.code]);
   const post = (path: string, body: unknown) =>
     fetch(`/api/rooms/${room.code}/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const toggleLock = async () => {
-    const r = await post("lock", { locked: !locked });
-    if (r.ok) { setLockedState(!locked); flash(!locked ? "Oda kilitlendi: yeni gelenler senin onayını bekleyecek" : "Odanın kilidi açıldı"); }
-  };
-  const decide = async (id: string, name: string, admit: boolean) => {
-    setPending((list) => list.filter((x) => x.id !== id));
-    const r = await post(`requests/${id}`, { admit });
-    flash(r.ok ? (admit ? `${name} içeri alındı` : `${name} reddedildi`) : "Yapılamadı");
-  };
   const moderateP = async (p: Person, action: "kick" | "mute") => {
     if (action === "kick" && !confirm(`${p.name} görüşmeden çıkarılsın mı?`)) return;
     const r = await post("moderate", { identity: p.id, action });
@@ -170,12 +143,10 @@ export function CallUI({ room, role, model, toast, flash }: {
   };
   const openPanel = (p: Panel) => changePanel(panel === p ? null : p);
 
-  const alone = people.length === 1;
-  const showWelcome = !welcomeClosed && alone && role !== "listener";
   const leave = model.leave;
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" data-call>
       <div className="flex min-h-0 flex-1 gap-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="relative flex min-w-0 flex-1 flex-col">
           {room.kind === "stage" && (
@@ -187,11 +158,13 @@ export function CallUI({ room, role, model, toast, flash }: {
 
           <div className="relative min-h-0 flex-1">
             {screenTracks.length > 0 ? (
-              <div className="flex h-full gap-3">
-                <div className="min-w-0 flex-1">{model.renderTile(screenTracks[0], "lg")}</div>
-                <div className="hidden w-64 shrink-0 flex-col gap-3 overflow-y-auto md:flex">
-                  {visible.map((t) => (
-                    <div key={t.key} className="aspect-video shrink-0">{model.renderTile(t, "sm")}</div>
+              // Yayın (ekran paylaşımı) her zaman üstte ve büyük; katılımcılar altında yatay şerit.
+              // Birden fazla kişi yayın açtıysa ilk yayın büyük, diğerleri şeridin başında.
+              <div className="flex h-full flex-col gap-3">
+                <div className="min-h-0 flex-1">{model.renderTile(screenTracks[0], "lg")}</div>
+                <div className="flex h-24 shrink-0 gap-3 overflow-x-auto sm:h-32" aria-label="Katılımcılar">
+                  {[...screenTracks.slice(1), ...tiles].map((t) => (
+                    <div key={t.key} className="aspect-video h-full shrink-0">{model.renderTile(t, "sm")}</div>
                   ))}
                 </div>
               </div>
@@ -212,36 +185,11 @@ export function CallUI({ room, role, model, toast, flash }: {
             )}
           </div>
 
-          {showWelcome && (
-            <div className="absolute right-4 top-4 z-10 w-80 max-w-[calc(100%-2rem)] glass-card rounded-3xl p-5">
-              <div className="flex items-start justify-between">
-                <h2 className="text-lg font-semibold">Görüşmen hazır</h2>
-                <button onClick={() => setWelcomeClosed(true)} aria-label="Kapat" className="rounded-lg p-1 text-muted hover:bg-surface-2"><X size={16} /></button>
-              </div>
-              <p className="mt-1 text-sm text-muted">Bu bağlantıyı katılmasını istediğin kişilerle paylaş. İndirme gerekmez.</p>
-              <CopyLink link={link} onCopied={() => flash("Bağlantı kopyalandı")} />
-            </div>
-          )}
-
           {model.status !== "connected" && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-2xl bg-bg/80 backdrop-blur">
               {model.status === "reconnecting"
                 ? <><WifiOff size={28} className="text-warning" /><p>Bağlantı koptu, yeniden bağlanılıyor…</p></>
                 : <><Loader2 size={28} className="animate-spin text-primary" /><p>Bağlanılıyor…</p></>}
-            </div>
-          )}
-
-          {amOwner && pending.length > 0 && (
-            <div className="absolute left-4 top-4 z-20 w-80 max-w-[calc(100%-2rem)] space-y-2" aria-live="polite">
-              {pending.map((r) => (
-                <div key={r.id} data-request={r.name} className="glass-card rounded-2xl p-4">
-                  <p className="text-sm"><span className="font-semibold">{r.name}</span> katılmak istiyor</p>
-                  <div className="mt-3 flex justify-end gap-2">
-                    <button onClick={() => decide(r.id, r.name, false)} className="rounded-full px-4 py-1.5 text-sm hover:bg-surface-2">Reddet</button>
-                    <button onClick={() => decide(r.id, r.name, true)} className="rounded-full brand-gradient px-4 py-1.5 text-sm font-semibold text-white">İçeri al</button>
-                  </div>
-                </div>
-              ))}
             </div>
           )}
 
@@ -253,7 +201,7 @@ export function CallUI({ room, role, model, toast, flash }: {
         {panel && (
           <aside className={`glass-card flex flex-col overflow-hidden ${mobile ? "fixed inset-0 z-40 pt-[env(safe-area-inset-top)]" : "w-80 shrink-0 rounded-2xl"}`}>
             <div className="flex items-center justify-between px-5 py-4">
-              <h2 className="text-lg font-semibold">{{ chat: "Görüşme içi mesajlar", people: "Kişiler", info: "Görüşme bilgileri" }[panel]}</h2>
+              <h2 className="text-lg font-semibold">{{ chat: "Görüşme içi mesajlar", people: "Kişiler" }[panel]}</h2>
               <button onClick={() => changePanel(null)} aria-label="Paneli kapat" className="rounded-lg p-1 text-muted hover:bg-surface-2"><X size={18} /></button>
             </div>
             {panel === "chat" && (
@@ -271,7 +219,7 @@ export function CallUI({ room, role, model, toast, flash }: {
             {panel === "people" && (
               <PeoplePanel
                 participants={people} stage={room.kind === "stage"} amOwner={amOwner}
-                locked={locked} onToggleLock={toggleLock} onModerate={moderateP}
+                onModerate={moderateP}
                 onSetSpeaker={async (p, speaker) => {
                   const r = await fetch(`/api/rooms/${room.code}/speakers`, {
                     method: "POST", headers: { "content-type": "application/json" },
@@ -280,15 +228,6 @@ export function CallUI({ room, role, model, toast, flash }: {
                   flash(r.ok ? (speaker ? `${p.name} artık konuşmacı` : `${p.name} dinleyicilere alındı`) : "Yapılamadı");
                 }}
               />
-            )}
-            {panel === "info" && (
-              <div className="space-y-3 px-5 text-sm">
-                <p className="text-muted">Katılma bilgileri</p>
-                <p className="break-all font-mono">{link}</p>
-                <CopyLink link={link} onCopied={() => flash("Bağlantı kopyalandı")} />
-                <p className="text-muted">{room.persistent ? "Kalıcı oda: bu bağlantı her zaman çalışır." : "Tek seferlik görüşme bağlantısı."}</p>
-                {locked && <p className="flex items-center gap-2 text-warning"><Lock size={14} /> Oda kilitli: yeni gelenler oda sahibinin onayını bekler.</p>}
-              </div>
             )}
           </aside>
         )}
@@ -329,7 +268,6 @@ export function CallUI({ room, role, model, toast, flash }: {
           </button>
         </div>
         <div className="flex items-center justify-end gap-1"><div className="glass-card flex items-center gap-1 rounded-full p-1">
-          <PanelBtn label="Görüşme bilgileri" active={panel === "info"} onClick={() => openPanel("info")}><Info size={20} /></PanelBtn>
           <PanelBtn label="Kişiler" active={panel === "people"} onClick={() => openPanel("people")} badge={people.filter((p) => p.hand).length}>
             <Users size={20} />
           </PanelBtn>
@@ -426,9 +364,9 @@ function ChatPanel({ messages, onSend, persistent, loading, more, onLoadMore }: 
   );
 }
 
-function PeoplePanel({ participants, stage, amOwner, onSetSpeaker, locked, onToggleLock, onModerate }: {
+function PeoplePanel({ participants, stage, amOwner, onSetSpeaker, onModerate }: {
   participants: Person[]; stage: boolean; amOwner: boolean; onSetSpeaker: (p: Person, speaker: boolean) => void;
-  locked: boolean; onToggleLock: () => void; onModerate: (p: Person, action: "kick" | "mute") => void;
+  onModerate: (p: Person, action: "kick" | "mute") => void;
 }) {
   const isSpeaker = (p: Person) => p.role !== "listener";
   const speakers = participants.filter(isSpeaker);
@@ -471,16 +409,6 @@ function PeoplePanel({ participants, stage, amOwner, onSetSpeaker, locked, onTog
   };
   return (
     <div className="flex-1 space-y-1 overflow-y-auto px-3 pb-3">
-      {amOwner && (
-        <button onClick={onToggleLock} aria-pressed={locked} className={`mb-3 flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm ${locked ? "border-warning/50 bg-warning/10" : "border-border hover:bg-surface-2"}`}>
-          {locked ? <Lock size={18} className="text-warning" /> : <LockOpen size={18} className="text-muted" />}
-          <span className="flex-1">
-            <span className="block font-medium">{locked ? "Oda kilitli" : "Odayı kilitle"}</span>
-            <span className="block text-xs text-muted">{locked ? "Yeni gelenler senin onayını bekliyor" : "Yeni gelenler önce senin onayını beklesin"}</span>
-          </span>
-          {locked ? <UserCheck size={16} className="text-warning" /> : null}
-        </button>
-      )}
       <div className="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted">
         {stage ? `Konuşmacılar · ${speakers.length}` : `Görüşmede · ${participants.length}`}
       </div>

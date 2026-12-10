@@ -122,7 +122,14 @@ export class Mesh {
   async toggleScreen() {
     if (this.screenStream) return this.stopScreen();
     try {
-      const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      // Ekran paylaşımı: en fazla 1080p / 15 kare/sn. "detail": yazılar net kalsın, gerekirse kare hızı düşsün.
+      // (Sınırsız almak çözünürlüğe göre 4K/60'a kadar çıkıp hem gönderende hem alanda kasmaya yol açıyordu.)
+      const s = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 15, max: 30 }, width: { max: 1920 }, height: { max: 1080 } },
+        audio: true,
+      });
+      const v = s.getVideoTracks()[0];
+      if (v && "contentHint" in v) v.contentHint = "detail";
       this.screenStream = s;
       s.getVideoTracks()[0]?.addEventListener("ended", () => this.stopScreen());
       this.set({ screen: true, localScreen: s });
@@ -420,14 +427,17 @@ export class Mesh {
     const n = Math.max(1, this.links.size);
     const camBitrate = Math.round(Math.min(900_000, Math.max(150_000, 1_800_000 / n)));
     const camScale = n <= 2 ? 1 : n <= 4 ? 1.5 : 2;
-    const screenBitrate = Math.round(Math.min(2_500_000, Math.max(500_000, 4_000_000 / n)));
+    // Yayın: toplam yükleme ~3 Mbit/sn'yi geçmesin (herkes herkese ayrı gönderiyor)
+    const screenBitrate = Math.round(Math.min(1_800_000, Math.max(400_000, 3_000_000 / n)));
     const screenTracks = this.screenStream?.getTracks() ?? [];
     for (const l of this.links.values()) {
       if (l.pc.connectionState !== "connected") continue;
       for (const sn of l.pc.getSenders()) {
         if (sn.track?.kind !== "video") continue;
         const screen = screenTracks.includes(sn.track);
-        void tuneSender(sn, screen ? screenBitrate : camBitrate, screen ? 1 : camScale);
+        // Yayın açıkken kamera görüntüsü küçülür: hat yayına kalsın
+        const cam = this.screenStream ? Math.min(camBitrate, 250_000) : camBitrate;
+        void tuneSender(sn, screen ? screenBitrate : cam, screen ? 1 : this.screenStream ? Math.max(camScale, 2) : camScale, screen);
       }
     }
   }
@@ -508,9 +518,11 @@ export class Mesh {
 }
 
 /** Görüntü bit hızına üst sınır ve çözünürlük küçültme. */
-async function tuneSender(sender: RTCRtpSender, maxBitrate: number, scale: number) {
+async function tuneSender(sender: RTCRtpSender, maxBitrate: number, scale: number, screen = false) {
   try {
     const p = sender.getParameters();
+    // Yayında netlik, kamerada akıcılık öncelikli
+    (p as RTCRtpSendParameters & { degradationPreference?: string }).degradationPreference = screen ? "maintain-resolution" : "balanced";
     if (!p.encodings?.length) return; // pazarlık bitmeden ayarlanamaz; bağlanınca yeniden denenir
     if (p.encodings[0].maxBitrate === maxBitrate && p.encodings[0].scaleResolutionDownBy === scale) return;
     p.encodings[0].maxBitrate = maxBitrate;

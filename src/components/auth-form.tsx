@@ -91,7 +91,7 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled: b
           {mode === "register" ? (
             <>
               <Field name="name" label="Görünen ad" autoComplete="nickname" required />
-              <Field name="username" label="Kullanıcı adı" autoComplete="username" required pattern="[A-Za-z0-9_.]{3,32}" title="3-32 karakter: harf, rakam, _ ve ." />
+              <Field name="username" label="Kullanıcı adı (arkadaşların seni bununla ekler)" autoComplete="username" required pattern="[A-Za-z0-9_.]{3,32}" title="3-32 karakter: harf, rakam, _ ve ." />
               <Field name="email" label="E-posta" type="email" autoComplete="email" required />
             </>
           ) : (

@@ -101,8 +101,9 @@ body::before {
     radial-gradient(2px 2px at 55% 30%, rgb(var(--star) / 0.9), transparent),
     radial-gradient(1px 1px at 90% 85%, rgb(var(--star) / 0.6), transparent);
   background-size: 240px 240px, 310px 310px, 420px 420px, 190px 190px, 530px 530px, 640px 640px, 370px 370px;
-  opacity: 0.55;
-  animation: twinkle 6s ease-in-out infinite alternate;
+  opacity: 0.5;
+  /* Animasyon yok: tam ekran katmanın sürekli değişmesi, üstündeki cam panellerin
+     her karede yeniden bulanıklaştırılmasına yol açıp görüşmede kasmaya sebep oluyordu. */
 }
 [data-theme="light"] body::before { opacity: 0.25; }
 
@@ -118,10 +119,6 @@ body::before {
     radial-gradient(60vw 40vw at 50% 110%, var(--nebula-2), transparent 70%);
 }
 
-@keyframes twinkle {
-  from { opacity: 0.35; }
-  to { opacity: 0.65; }
-}
 
 /* Cam paneller: yarı saydam yüzeyler arkasını bulanıklaştırır */
 .bg-surface, .bg-surface-2, .bg-surface-3,
@@ -129,6 +126,17 @@ body::before {
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   backdrop-filter: blur(18px) saturate(140%);
 }
+
+/* Görüşme ekranında cam efekti yok: arkasında oynayan video varken bulanıklık her karede yeniden
+   hesaplanır (özellikle büyük ekran paylaşımında belirgin kasma). Onun yerine koyu, düz panel. */
+[data-call] .glass-card,
+[data-call] .bg-surface, [data-call] .bg-surface-2, [data-call] .bg-surface-3,
+[data-call] [class*="bg-surface/"], [data-call] [class*="bg-bg/"], [data-call] [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+[data-call] .glass-card { background: rgb(17 20 42 / 0.94); }
+[data-theme="light"] [data-call] .glass-card { background: rgb(255 255 255 / 0.96); }
 
 .brand-gradient {
   background-image: linear-gradient(120deg, var(--primary), var(--accent) 60%, var(--nova));
@@ -174,7 +182,7 @@ body::before {
 .animate-float { animation: float 6s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  body::before, .speaking, .animate-orbit, .animate-orbit-slow, .animate-counter, .animate-counter-slow, .animate-float { animation: none; }
+  .speaking, .animate-orbit, .animate-orbit-slow, .animate-counter, .animate-counter-slow, .animate-float { animation: none; }
 }
 
 ::-webkit-scrollbar { width: 8px; }

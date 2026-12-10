@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireMember } from "@/lib/space-access";
+import { PERM } from "@/lib/permissions";
 import { createChannel } from "@/lib/spaces";
 import { readJson } from "@/lib/room-access";
 
-/** Kanal oluştur (yalnızca sahibi). */
+/** Kanal oluştur (yetki gerekir). */
 export async function POST(req: Request, ctx: RouteContext<"/api/spaces/[id]/channels">) {
-  const a = await requireMember((await ctx.params).id, true);
+  const a = await requireMember((await ctx.params).id, PERM.MANAGE_CHANNELS);
   if (a.error) return a.error;
   const { name, kind } = await readJson<{ name: string; kind: string }>(req);
   if (typeof name !== "string" || (kind !== "text" && kind !== "voice" && kind !== "stage")) {
