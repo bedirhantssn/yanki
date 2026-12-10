@@ -7,7 +7,7 @@ import { Fragment, useState } from "react";
  * ||spoiler||, > alıntı, # başlık, -# küçük yazı, - liste; bağlantılar ve @bahsetmeler.
  */
 export function Markdown({ text, meUsername }: { text: string; meUsername: string | null }) {
-  if (isJumbo(text)) return <span className="text-5xl leading-tight" data-jumbo>{text}</span>;
+  if (isJumbo(text)) return <span className="text-5xl leading-tight" data-jumbo>{inline(text, meUsername, 0, true)}</span>;
   const parts = text.split(/(```[\s\S]*?```)/g);
   return (
     <>
@@ -32,7 +32,7 @@ export function Markdown({ text, meUsername }: { text: string; meUsername: strin
 
 /** Yalnızca emojiden oluşan kısa mesaj büyük gösterilir. */
 function isJumbo(t: string) {
-  const s = t.trim();
+  const s = t.replace(CUSTOM_RE, "😀").trim();
   if (!s || s.length > 60) return false;
   return /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|\s)+$/u.test(s) && !/^[\d#*\s]+$/.test(s);
 }
@@ -62,9 +62,19 @@ function Blocks({ text, me }: { text: string; me: string | null }) {
   return <>{out}</>;
 }
 
-const INLINE = /(`[^`\n]+`)|(\|\|[\s\S]+?\|\|)|(\*\*[\s\S]+?\*\*)|(__[\s\S]+?__)|(~~[\s\S]+?~~)|(\*[^*\s](?:[^*]*?[^*\s])?\*)|((?<![\p{L}\p{N}_])_[^_\s](?:[^_]*?[^_\s])?_(?![\p{L}\p{N}_]))|(https?:\/\/[^\s<>"]+)|(@[A-Za-z0-9_.]{3,32})/gu;
+const CUSTOM_RE = /<a?:[A-Za-z0-9_]{2,32}:[A-Za-z0-9-]{8,40}>/g;
 
-function inline(text: string, me: string | null, depth = 0): React.ReactNode[] {
+/** Evren emojisi: <:ad:kimlik> → resim. */
+export function CustomEmoji({ code, big }: { code: string; big?: boolean }) {
+  const m = /^<a?:([A-Za-z0-9_]{2,32}):([A-Za-z0-9-]{8,40})>$/.exec(code);
+  if (!m) return <>{code}</>;
+  // eslint-disable-next-line @next/next/no-img-element -- evren emojisi
+  return <img src={`/api/media/emoji-${m[2]}`} alt={`:${m[1]}:`} title={`:${m[1]}:`} data-custom-emoji={m[1]} className={`inline-block object-contain align-[-0.3em] ${big ? "h-12 w-12" : "h-[1.4em] w-[1.4em]"}`} />;
+}
+
+const INLINE = /(`[^`\n]+`)|(\|\|[\s\S]+?\|\|)|(\*\*[\s\S]+?\*\*)|(__[\s\S]+?__)|(~~[\s\S]+?~~)|(\*[^*\s](?:[^*]*?[^*\s])?\*)|((?<![\p{L}\p{N}_])_[^_\s](?:[^_]*?[^_\s])?_(?![\p{L}\p{N}_]))|(https?:\/\/[^\s<>"]+)|(@[A-Za-z0-9_.]{3,32})|(<a?:[A-Za-z0-9_]{2,32}:[A-Za-z0-9-]{8,40}>)/gu;
+
+function inline(text: string, me: string | null, depth = 0, big = false): React.ReactNode[] {
   if (depth > 5) return [text];
   const out: React.ReactNode[] = [];
   let last = 0, k = 0;
@@ -83,6 +93,8 @@ function inline(text: string, me: string | null, depth = 0): React.ReactNode[] {
       const clean = s.replace(/[),.!?]+$/, "");
       out.push(<a key={key} href={clean} target="_blank" rel="noopener noreferrer nofollow" className="text-cyan hover:underline">{clean}</a>);
       if (clean.length < s.length) out.push(s.slice(clean.length));
+    } else if (mt[10]) {
+      out.push(<CustomEmoji key={key} code={s} big={big} />);
     } else if (mt[9]) {
       const mine = !!me && s.slice(1).toLowerCase() === me.toLowerCase();
       out.push(<span key={key} className={`rounded px-0.5 font-medium ${mine ? "bg-warning/25 text-warning" : "bg-primary/20 text-primary"}`}>{s}</span>);
@@ -106,5 +118,5 @@ function Spoiler({ children }: { children: React.ReactNode }) {
 
 /** Yanıt önizlemesi gibi tek satırlık yerler için biçimsiz düz metin. */
 export function plain(text: string) {
-  return text.replace(/```[\s\S]*?```/g, "[kod]").replace(/\|\|[\s\S]+?\|\|/g, "▒▒▒").replace(/[*_~`>#]/g, "").replace(/\s+/g, " ").trim();
+  return text.replace(CUSTOM_RE, (c) => `:${c.split(":")[1]}:`).replace(/```[\s\S]*?```/g, "[kod]").replace(/\|\|[\s\S]+?\|\|/g, "▒▒▒").replace(/[*_~`>#]/g, "").replace(/\s+/g, " ").trim();
 }

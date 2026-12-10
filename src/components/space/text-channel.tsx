@@ -1,8 +1,11 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { Hash, Loader2, Pencil, Pin, PinOff, Reply, Search, SendHorizontal, Smile, SmilePlus, Trash2, X } from "lucide-react";
-import { Markdown, plain } from "../chat/markdown";
+import { Hash, Loader2, Pencil, Pin, PinOff, PlusCircle, Reply, Search, SendHorizontal, Smile, SmilePlus, Sticker, Trash2, Upload, X } from "lucide-react";
+import { Attachments, PendingFiles } from "../chat/attachments";
+import { GifPicker, StickerPicker } from "../chat/media-pickers";
+import { uploadFile, type Attachment } from "@/lib/upload-client";
+import { CustomEmoji, Markdown, plain } from "../chat/markdown";
 import { EmojiPicker, rememberEmoji } from "../chat/emoji-picker";
 import { Avatar } from "../avatar";
 import { timeOf } from "../meeting/ui";
@@ -21,15 +24,18 @@ type Msg = {
   reactions: { emoji: string; count: number; me: boolean }[];
   replyTo: { id: string; identity: string; name: string; text: string; deleted: boolean } | null;
   pinned: boolean;
+  attachments: Attachment[];
 };
+type Pending = { key: string; file: File; att?: Attachment; progress: number; error?: string };
 
 /**
  * Yazı kanalı ve DM sohbeti: kalıcı mesajlar; düzenleme, silme ve tepkiler herkese canlı yansır.
  * base: mesaj API'si; title: yazma kutusundaki ad ("#genel" ya da "@Ayşe").
  * canModerate: başkalarının mesajlarını silebilir ("Mesajları yönet").
  */
-export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, canModerate = false, canPin = canModerate }: {
+export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, canModerate = false, canPin = canModerate, emojis = [], stickers }: {
   base: string; title: string; welcome: string; sub: string; me: Me; icon?: React.ReactNode; placeholder?: string; canModerate?: boolean; canPin?: boolean;
+  emojis?: { id: string; name: string; animated: boolean }[]; stickers?: { id: string; name: string; url: string }[];
 }) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,6 +50,10 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
   const [flash, setFlash] = useState<string | null>(null);
   const lastTyping = useRef(0);
   const input = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [popup, setPopup] = useState<"gif" | "sticker" | null>(null);
   const [lastRead, setLastRead] = useState<number | null>(null); // "YENİ" çizgisi için (açılıştaki okunma zamanı)
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true); // en alttaysak yeni mesajda aşağı kay
@@ -96,16 +106,51 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
     requestAnimationFrame(() => { if (el) el.scrollTop = el.scrollHeight - prevH; });
   };
 
-  const send = async () => {
-    const text = draft.trim();
-    if (!text) return;
-    const reply = replying;
-    setDraft(""); setError(null); setReplying(null);
+  const uploading = pending.some((p) => !p.att && !p.error);
+  const ready = pending.filter((p) => p.att).map((p) => p.att!);
+
+  /** Dosya ekle (ataç, sürükle-bırak, yapıştır): hemen yüklenmeye başlar. */
+  const addFiles = (files: FileList | File[]) => {
+    const list = [...files].slice(0, 10 - pending.length);
+    if (!list.length) return;
+    const items = list.map((file) => ({ key: `${Date.now()}-${Math.random()}`, file, progress: 0 }));
+    setPending((cur) => [...cur, ...items]);
+    for (const it of items) {
+      uploadFile(it.file, (p) => setPending((cur) => cur.map((x) => (x.key === it.key ? { ...x, progress: p } : x))))
+        .then((att) => setPending((cur) => cur.map((x) => (x.key === it.key ? { ...x, att, progress: 100 } : x))))
+        .catch((e) => setPending((cur) => cur.map((x) => (x.key === it.key ? { ...x, error: e instanceof Error ? e.message : "Yüklenemedi" } : x))));
+    }
+    requestAnimationFrame(() => input.current?.focus());
+  };
+
+  const post = async (body: { text: string; replyTo?: string; attachments?: Attachment[] }) => {
     stick.current = true; lastTyping.current = 0;
-    const r = await fetch(base, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, replyTo: reply?.id }) }).catch(() => null);
+    const r = await fetch(base, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
     const d = await r?.json().catch(() => ({}));
-    if (r?.ok) merge([d.message]);
-    else { setDraft(text); setReplying(reply); setError(d?.error ?? "Mesaj gönderilemedi"); }
+    if (r?.ok) { merge([d.message]); return true; }
+    setError(d?.error ?? "Mesaj gönderilemedi");
+    return false;
+  };
+
+  const send = async () => {
+    // :ad: → <:ad:kimlik> (bu Evren'in emojileri)
+    const text = draft.trim().replace(/(^|[^<a-zA-Z0-9_]):([A-Za-z0-9_]{2,32}):(?![0-9a-f-]{8,}>)/g, (all, pre: string, name: string) => {
+      const em = emojis.find((x) => x.name === name);
+      return em ? `${pre}<${em.animated ? "a" : ""}:${em.name}:${em.id}>` : all;
+    });
+    if (uploading) { setError("Dosyalar yükleniyor, biraz bekle"); return; }
+    if (!text && !ready.length) return;
+    const reply = replying, keep = pending;
+    setDraft(""); setError(null); setReplying(null); setPending([]);
+    if (!(await post({ text, replyTo: reply?.id, attachments: ready }))) { setDraft(text); setReplying(reply); setPending(keep); }
+  };
+
+  /** GIF ya da çıkartma: hemen gönderilir. */
+  const sendNow = async (att: Attachment) => {
+    setPopup(null);
+    const reply = replying;
+    setReplying(null);
+    await post({ text: "", replyTo: reply?.id, attachments: [att] });
   };
 
   // Yazarken diğerlerine "yazıyor…" göster
@@ -117,7 +162,8 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
     }
   };
 
-  const insertEmoji = (e: string) => {
+  const insertEmoji = (raw: string) => {
+    const e = raw.startsWith("<") ? `:${raw.split(":")[1]}: ` : raw; // evren emojisi yazma kutusunda :ad: görünür
     const el = input.current;
     const at = el?.selectionStart ?? draft.length;
     setDraft(draft.slice(0, at) + e + draft.slice(el?.selectionEnd ?? at));
@@ -146,7 +192,17 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
   const react = (id: string, emoji: string) => { setPicker(null); rememberEmoji(emoji); void act(`/api/messages/${id}/reactions`, "POST", { emoji }); };
 
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="relative flex h-full flex-col"
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+      onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDragging(false); addFiles(e.dataTransfer.files); } }}>
+      {dragging && (
+        <div className="pointer-events-none absolute inset-3 z-40 flex flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-primary bg-[#0b0d1d]/90 text-center">
+          <Upload size={40} className="text-primary" />
+          <p className="text-lg font-bold">{title} kanalına yükle</p>
+          <p className="text-sm text-muted">Dosyaları bırak; en fazla 10 tane</p>
+        </div>
+      )}
       {/* Kanal araçları: sabitlenenler ve arama */}
       <div className="absolute right-4 top-2 z-20 flex items-center gap-1 rounded-xl border border-border bg-[#11142a]/90 p-1 shadow-lg backdrop-blur">
         <button onClick={() => setPanel(panel === "pins" ? null : "pins")} aria-pressed={panel === "pins"} aria-label="Sabitlenmiş mesajlar" title="Sabitlenmiş mesajlar"
@@ -219,12 +275,13 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
                         {m.editedAt && <span className="ml-1 text-[10px] text-muted" title={new Date(m.editedAt).toLocaleString("tr-TR")}>(düzenlendi)</span>}
                       </div>
                     )}
+                    {m.attachments.length > 0 && <Attachments items={m.attachments} />}
                     {m.reactions.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
                         {m.reactions.map((r) => (
                           <button key={r.emoji} onClick={() => react(m.id, r.emoji)} aria-pressed={r.me} data-reaction={r.emoji}
                             className={`flex items-center gap-1 rounded-lg border px-1.5 py-0.5 text-sm ${r.me ? "border-primary/60 bg-primary/15" : "border-border bg-surface-2 hover:border-muted"}`}>
-                            <span>{r.emoji}</span><span className="text-xs font-semibold">{r.count}</span>
+                            <span>{r.emoji.startsWith("<") ? <CustomEmoji code={r.emoji} /> : r.emoji}</span><span className="text-xs font-semibold">{r.count}</span>
                           </button>
                         ))}
                       </div>
@@ -244,7 +301,7 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
                         <button onClick={() => { if (confirm("Bu mesaj silinsin mi?")) void act(`/api/messages/${m.id}`, "DELETE"); }} aria-label="Mesajı sil" title="Sil"
                           className="rounded-md p-1.5 text-muted hover:bg-danger/15 hover:text-danger"><Trash2 size={15} /></button>
                       )}
-                      {picker === m.id && <EmojiPicker className="absolute right-0 top-9" onPick={(e) => react(m.id, e)} onClose={() => setPicker(null)} />}
+                      {picker === m.id && <EmojiPicker custom={emojis} className="absolute right-0 top-9" onPick={(e) => react(m.id, e)} onClose={() => setPicker(null)} />}
                     </div>
                   )}
                 </div>
@@ -262,8 +319,14 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
             <button type="button" onClick={() => setReplying(null)} aria-label="Yanıtı iptal et" className="ml-auto rounded-full p-0.5 hover:text-text"><X size={15} /></button>
           </div>
         )}
-        <div className={`glass-card relative flex items-end gap-2 px-4 py-2 focus-within:border-primary/50 ${replying ? "rounded-b-2xl" : "rounded-2xl"}`}>
+        <div className={`glass-card relative focus-within:border-primary/50 ${replying ? "rounded-b-2xl" : "rounded-2xl"}`}>
+        <PendingFiles items={pending} onRemove={(k) => setPending((cur) => cur.filter((x) => x.key !== k))} />
+        <div className="flex items-end gap-2 px-3 py-2">
+          <button type="button" onClick={() => fileInput.current?.click()} aria-label="Dosya ekle" title="Dosya ekle"
+            className="mb-0.5 rounded-xl p-1.5 text-muted transition hover:text-text"><PlusCircle size={20} /></button>
+          <input ref={fileInput} type="file" multiple className="hidden" aria-label="Eklenecek dosyalar" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
           <textarea
+            onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
             ref={input}
             value={draft} onChange={(e) => onDraft(e.target.value)} rows={1} maxLength={2000}
             onKeyDown={(e) => {
@@ -273,10 +336,21 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
             placeholder={placeholder ?? `${title} kanalına mesaj gönder`} aria-label="Mesaj"
             className="max-h-40 flex-1 resize-none bg-transparent py-1.5 outline-none placeholder:text-muted [field-sizing:content]"
           />
+          <button type="button" onClick={() => setPopup(popup === "gif" ? null : "gif")} aria-label="GIF gönder" title="GIF"
+            className="mb-1 rounded-md border border-current px-1 text-[10px] font-black leading-4 text-muted transition hover:text-text">GIF</button>
+          {popup === "gif" && <GifPicker className="absolute bottom-14 right-0" onClose={() => setPopup(null)}
+            onPick={(g) => void sendNow({ url: g.url, name: g.title || "GIF", size: 0, mime: "image/gif", w: g.w, h: g.h })} />}
+          {stickers && <>
+            <button type="button" onClick={() => setPopup(popup === "sticker" ? null : "sticker")} aria-label="Çıkartma gönder" title="Çıkartma"
+              className="mb-0.5 rounded-xl p-1.5 text-muted transition hover:text-text"><Sticker size={20} /></button>
+            {popup === "sticker" && <StickerPicker items={stickers} className="absolute bottom-14 right-0" onClose={() => setPopup(null)}
+              onPick={(st) => void sendNow({ url: st.url, name: st.name, size: 0, mime: "image/webp", sticker: true })} />}
+          </>}
           <button type="button" onClick={() => setPicker(picker === "composer" ? null : "composer")} aria-label="Emoji ekle" title="Emoji"
             className="mb-0.5 rounded-xl p-1.5 text-muted transition hover:text-warning"><Smile size={20} /></button>
-          {picker === "composer" && <EmojiPicker className="absolute bottom-14 right-0" onPick={(e) => { insertEmoji(e); setPicker(null); }} onClose={() => setPicker(null)} />}
-          <button disabled={!draft.trim()} aria-label="Gönder" className="mb-0.5 rounded-xl p-1.5 text-primary transition hover:bg-primary/10 disabled:text-muted"><SendHorizontal size={20} /></button>
+          {picker === "composer" && <EmojiPicker custom={emojis} className="absolute bottom-14 right-0" onPick={(e) => { insertEmoji(e); setPicker(null); }} onClose={() => setPicker(null)} />}
+          <button disabled={(!draft.trim() && !ready.length) || uploading} aria-label="Gönder" className="mb-0.5 rounded-xl p-1.5 text-primary transition hover:bg-primary/10 disabled:text-muted"><SendHorizontal size={20} /></button>
+        </div>
         </div>
         <TypingLine typers={typers} />
       </form>

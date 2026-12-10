@@ -120,6 +120,13 @@
       "when": 1796932599777,
       "tag": "0016_yanit_sabit_yaziyor",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796933114048,
+      "tag": "0017_ekler_emoji_cikartma",
+      "breakpoints": true
     }
   ]
 }

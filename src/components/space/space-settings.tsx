@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Plus, Shield, Trash2, UserX, X } from "lucide-react";
 import { Avatar } from "../avatar";
 import { Name } from "../name";
@@ -11,7 +11,7 @@ import { ImagePick } from "../settings/settings-modal";
 import { has, PERM, PERM_INFO } from "@/lib/permissions";
 import type { RoleItem, SpaceState, SpaceSummary } from "./space-app";
 
-type Tab = "general" | "roles" | "members";
+type Tab = "general" | "roles" | "members" | "emoji" | "stickers";
 const COLORS = ["#4c8dff", "#9b5cff", "#e45cff", "#22b8d6", "#2bc48a", "#ffb547", "#ff7a59", "#ff5a7a", "#9aa1c7"];
 
 /** Evren ayarları: Genel (ad), Roller (oluştur/düzenle/yetkiler), Üyeler (rol ver, at). Yetkiye göre bölümler. */
@@ -23,6 +23,8 @@ export function SpaceSettings({ space, state, meId, onClose, onChanged }: {
     { id: "general", label: "Genel", show: can(PERM.MANAGE_SPACE) },
     { id: "roles", label: "Roller", show: can(PERM.MANAGE_ROLES) },
     { id: "members", label: "Üyeler", show: can(PERM.MANAGE_ROLES) || can(PERM.KICK_MEMBERS) },
+    { id: "emoji", label: "Emoji", show: can(PERM.MANAGE_SPACE) },
+    { id: "stickers", label: "Çıkartmalar", show: can(PERM.MANAGE_SPACE) },
   ];
   const [tab, setTab] = useState<Tab>(tabs.find((t) => t.show)?.id ?? "members");
   useEffect(() => {
@@ -49,6 +51,8 @@ export function SpaceSettings({ space, state, meId, onClose, onChanged }: {
             {tab === "general" && <General space={space} onChanged={onChanged} />}
             {tab === "roles" && <Roles space={space} state={state} onChanged={onChanged} />}
             {tab === "members" && <Members space={space} state={state} meId={meId} onChanged={onChanged} />}
+            {tab === "emoji" && <Assets kind="emoji" space={space} items={state.emojis.map((e) => ({ id: e.id, name: e.name, url: `/api/media/emoji-${e.id}` }))} onChanged={onChanged} />}
+            {tab === "stickers" && <Assets kind="sticker" space={space} items={state.stickers} onChanged={onChanged} />}
           </section>
         </div>
       </div>
@@ -303,6 +307,59 @@ function Members({ space, state, meId, onChanged }: { space: SpaceSummary; state
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/** Evren emojileri / çıkartmaları: yükle (ad + resim), listele, sil. */
+function Assets({ kind, space, items, onChanged }: { kind: "emoji" | "sticker"; space: SpaceSummary; items: { id: string; name: string; url: string }[]; onChanged: () => Promise<void> | void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const path = kind === "emoji" ? "emojis" : "stickers";
+  const limit = kind === "emoji" ? 50 : 30;
+  const upload = async (f: File) => {
+    const n = (name || f.name.replace(/\.[^.]+$/, "")).replace(/[^A-Za-z0-9_]/g, "_").replace(/^_+|_+$/g, "").slice(0, 32);
+    setBusy(true); setError(null);
+    const r = await fetch(`/api/spaces/${space.id}/${path}`, { method: "POST", headers: { "content-type": f.type, "x-name": encodeURIComponent(n) }, body: f });
+    const d = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) { setError(d.error ?? "Yüklenemedi"); return; }
+    setName(""); await onChanged();
+  };
+  return (
+    <div className="space-y-5">
+      <div>
+        <h3 className="text-xl font-bold">{kind === "emoji" ? "Emoji" : "Çıkartmalar"}</h3>
+        <p className="mt-1 text-sm text-muted">
+          {kind === "emoji"
+            ? "Bu Evren'in üyeleri mesajlarda ve tepkilerde kullanabilir. PNG, WebP ya da hareketli GIF; kare ve en fazla 256 KB (hareketli 512 KB) olsun."
+            : "Üyeler sohbette çıkartma gönderebilir. PNG, WebP ya da hareketli GIF; en fazla 512 KB (hareketli 1 MB)."} Herkese ücretsiz, en fazla {limit} tane.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={name} onChange={(e) => setName(e.target.value.replace(/[^A-Za-z0-9_]/g, "").slice(0, 32))} placeholder="ad (ör. kedi_selam)" aria-label={kind === "emoji" ? "Emoji adı" : "Çıkartma adı"}
+          className="w-52 rounded-xl border border-border bg-black/20 px-3 py-2 text-sm outline-none focus:border-primary" />
+        <button type="button" disabled={busy || items.length >= limit} onClick={() => input.current?.click()} className="flex items-center gap-2 rounded-full brand-gradient px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+          {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} {kind === "emoji" ? "Emoji yükle" : "Çıkartma yükle"}
+        </button>
+        <span className="text-xs text-muted">{items.length}/{limit}</span>
+        <input ref={input} type="file" accept="image/png,image/webp,image/gif" className="hidden" aria-label={kind === "emoji" ? "Emoji dosyası" : "Çıkartma dosyası"}
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
+      </div>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      <div className={`grid gap-2 ${kind === "emoji" ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-4"}`}>
+        {items.map((it) => (
+          <div key={it.id} className="group flex items-center gap-3 rounded-xl border border-border bg-surface-2/50 p-2" data-asset={it.name}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- evrenin kendi emojisi */}
+            <img src={it.url} alt={it.name} className={kind === "emoji" ? "h-8 w-8 object-contain" : "h-16 w-16 object-contain"} />
+            <span className="min-w-0 flex-1 truncate font-mono text-sm">{kind === "emoji" ? `:${it.name}:` : it.name}</span>
+            <button type="button" aria-label={`${it.name} sil`} onClick={async () => { if (!confirm(`"${it.name}" silinsin mi?`)) return; await fetch(`/api/spaces/${space.id}/${path}/${it.id}`, { method: "DELETE" }); await onChanged(); }}
+              className="rounded-lg p-1.5 text-muted opacity-0 hover:bg-danger/15 hover:text-danger group-hover:opacity-100 focus:opacity-100"><Trash2 size={15} /></button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

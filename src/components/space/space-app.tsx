@@ -36,7 +36,11 @@ export type SpaceState = {
   roles: RoleItem[]; me: { perms: number; top: number; owner: boolean };
   categories: CategoryItem[];
   unreadSpaces: string[];
+  emojis: SpaceEmoji[];
+  stickers: SpaceSticker[];
 };
+export type SpaceEmoji = { id: string; name: string; animated: boolean };
+export type SpaceSticker = { id: string; name: string; url: string };
 
 const icon = (k: ChannelItem["kind"], size = 18) =>
   k === "text" ? <Hash size={size} /> : k === "stage" ? <Radio size={size} /> : <Volume2 size={size} />;
@@ -169,7 +173,7 @@ export function SpaceApp({ space, spaces, initial, me }: {
             {current?.kind === "text" && (
               <TextChannel key={current.id} base={`/api/spaces/${space.id}/channels/${current.id}/messages`}
                 title={`#${current.name}`} welcome={`#${current.name} kanalına hoş geldin!`} sub={`Burası #${current.name} kanalının başlangıcı.`} me={me}
-                canModerate={can(PERM.MANAGE_MESSAGES)} />
+                canModerate={can(PERM.MANAGE_MESSAGES)} emojis={state.emojis} stickers={state.stickers} />
             )}
             {current && current.kind !== "text" && (
               host.voice?.key === current.id

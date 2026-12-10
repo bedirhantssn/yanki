@@ -95,6 +95,7 @@ export const roomMessage = pgTable("room_message", {
   deleted: boolean("deleted").notNull().default(false), // silinen mesaj iz olarak kalır ki herkesten kalksın
   replyToId: text("reply_to_id"),               // yanıtlanan mesaj (silinse de iz kalır)
   pinnedAt: timestamp("pinned_at"),             // sabitlenme zamanı (boşsa sabit değil)
+  attachments: jsonb("attachments").$type<Attachment[]>(), // dosya/resim/GIF/çıkartma ekleri
 }, (t) => [index("room_message_room_time_idx").on(t.roomId, t.createdAt), index("room_message_room_upd_idx").on(t.roomId, t.updatedAt)]);
 
 // ── Sunucusuz görüşme (LiveKit yokken): tarayıcılar birbirine doğrudan (WebRTC) bağlanır.
@@ -249,6 +250,28 @@ export const reaction = pgTable("reaction", {
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   emoji: text("emoji").notNull(),
 }, (t) => [primaryKey({ columns: [t.messageId, t.userId, t.emoji] })]);
+
+export type Attachment = { url: string; name: string; size: number; mime: string; w?: number; h?: number; sticker?: boolean };
+
+/** Evrene özel emojiler (mesajda <:ad:kimlik> olarak yazılır; resim /api/media/emoji-<kimlik>). */
+export const spaceEmoji = pgTable("space_emoji", {
+  id: text("id").primaryKey(),
+  spaceId: text("space_id").notNull().references(() => space.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  animated: boolean("animated").notNull().default(false),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("space_emoji_space_idx").on(t.spaceId)]);
+
+/** Evrene özel çıkartmalar (resim /api/media/sticker-<kimlik>). */
+export const spaceSticker = pgTable("space_sticker", {
+  id: text("id").primaryKey(),
+  spaceId: text("space_id").notNull().references(() => space.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  url: text("url").notNull(),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("space_sticker_space_idx").on(t.spaceId)]);
 
 /** "Yazıyor…" göstergesi: son birkaç saniyede yazanlar. */
 export const typing = pgTable("typing", {

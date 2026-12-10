@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Search } from "lucide-react";
+import { CustomEmoji } from "./markdown";
 
 /** Emoji verisi (Unicode CLDR Türkçe adları, public/emoji-tr.json): [emoji, grup, ad, anahtar kelimeler]. */
 type Data = { groups: string[]; emojis: [string, number, string, string][] };
@@ -24,7 +25,9 @@ export function rememberEmoji(e: string) {
 }
 
 /** Emoji seçici: arama (Türkçe/İngilizce), kategoriler, son kullanılanlar. Esc ya da dışarı tıklama kapatır. */
-export function EmojiPicker({ onPick, onClose, className = "" }: { onPick: (e: string) => void; onClose: () => void; className?: string }) {
+export function EmojiPicker({ onPick, onClose, className = "", custom = [] }: {
+  onPick: (e: string) => void; onClose: () => void; className?: string; custom?: { id: string; name: string; animated: boolean }[];
+}) {
   const [data, setData] = useState<Data | null>(null);
   const [q, setQ] = useState("");
   const [hover, setHover] = useState<string | null>(null);
@@ -45,6 +48,16 @@ export function EmojiPicker({ onPick, onClose, className = "" }: { onPick: (e: s
   const found = useMemo(() => (data && term ? data.emojis.filter((e) => `${e[2]} ${e[3]}`.toLocaleLowerCase("tr").includes(term)).slice(0, 120) : []), [data, term]);
   const names = useMemo(() => new Map(data?.emojis.map((e) => [e[0], e[2]]) ?? []), [data]);
   const pick = (e: string) => { rememberEmoji(e); onPick(e); };
+  const code = (c: { id: string; name: string; animated: boolean }) => `<${c.animated ? "a" : ""}:${c.name}:${c.id}>`;
+  const customCell = (c: { id: string; name: string; animated: boolean }) => (
+    <button key={c.id} type="button" onClick={() => pick(code(c))} onMouseEnter={() => setHover(code(c))} aria-label={`:${c.name}:`} title={`:${c.name}:`}
+      className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-surface-3">
+      {/* eslint-disable-next-line @next/next/no-img-element -- evren emojisi */}
+      <img src={`/api/media/emoji-${c.id}`} alt="" className="h-7 w-7 object-contain" />
+    </button>
+  );
+  const customFound = term ? custom.filter((c) => c.name.toLowerCase().includes(term)) : [];
+  const show = (e: string) => (e.startsWith("<") ? <CustomEmoji code={e} /> : e);
   const cell = (e: string) => (
     <button key={e} type="button" onClick={() => pick(e)} onMouseEnter={() => setHover(e)} aria-label={names.get(e) ?? e} title={names.get(e) ?? e}
       className="flex h-9 w-9 items-center justify-center rounded-lg text-2xl hover:bg-surface-3">{e}</button>
@@ -62,6 +75,10 @@ export function EmojiPicker({ onPick, onClose, className = "" }: { onPick: (e: s
       <div className="flex min-h-0 flex-1">
         {!term && (
           <nav className="flex w-11 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-border py-2">
+            {custom.length > 0 && (
+              <button type="button" title="Evren emojileri" aria-label="Evren emojileri" onClick={() => scroller.current?.querySelector('[data-group="custom"]')?.scrollIntoView({ block: "start" })}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-lg text-primary hover:bg-surface-3">✦</button>
+            )}
             {TABS.filter((t) => t.g !== "recent" || recent.length).map((t) => (
               <button key={String(t.g)} type="button" title={t.label} aria-label={t.label}
                 onClick={() => scroller.current?.querySelector(`[data-group="${t.g}"]`)?.scrollIntoView({ block: "start" })}
@@ -71,17 +88,25 @@ export function EmojiPicker({ onPick, onClose, className = "" }: { onPick: (e: s
         )}
         <div ref={scroller} className="min-w-0 flex-1 overflow-y-auto p-2">
           {!data ? <div className="flex h-full items-center justify-center text-muted"><Loader2 className="animate-spin" /></div>
-            : term ? (found.length ? <div className="grid grid-cols-8">{found.map((e) => cell(e[0]))}</div> : <p className="p-4 text-center text-sm text-muted">Emoji bulunamadı</p>)
-            : TABS.filter((t) => t.g !== "recent" || recent.length).map((t) => (
+            : term ? (found.length || customFound.length ? <div className="grid grid-cols-8">{customFound.map(customCell)}{found.map((e) => cell(e[0]))}</div> : <p className="p-4 text-center text-sm text-muted">Emoji bulunamadı</p>)
+            : <>
+              {custom.length > 0 && (
+                <section data-group="custom">
+                  <h4 className="sticky top-0 z-[1] bg-[#11142a] px-1 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted">Evren emojileri</h4>
+                  <div className="grid grid-cols-8">{custom.map(customCell)}</div>
+                </section>
+              )}
+              {TABS.filter((t) => t.g !== "recent" || recent.length).map((t) => (
               <section key={String(t.g)} data-group={t.g}>
                 <h4 className="sticky top-0 z-[1] bg-[#11142a] px-1 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted">{t.label}</h4>
-                <div className="grid grid-cols-8">{(t.g === "recent" ? recent : data.emojis.filter((e) => e[1] === t.g).map((e) => e[0])).map(cell)}</div>
+                <div className="grid grid-cols-8">{(t.g === "recent" ? recent.filter((e) => !e.startsWith("<") || custom.some((c) => e.includes(c.id))) : data.emojis.filter((e) => e[1] === t.g).map((e) => e[0])).map((e) => (e.startsWith("<") ? customCell(custom.find((c) => e.includes(c.id))!) : cell(e)))}</div>
               </section>
             ))}
+            </>}
         </div>
       </div>
       <div className="flex h-11 items-center gap-2 border-t border-border px-3 text-sm">
-        {hover ? <><span className="text-2xl">{hover}</span><span className="truncate text-muted">{names.get(hover)}</span></> : <span className="text-muted">Bir emoji seç</span>}
+        {hover ? <><span className="text-2xl">{show(hover)}</span><span className="truncate text-muted">{hover.startsWith("<") ? `:${hover.split(":")[1]}:` : names.get(hover)}</span></> : <span className="text-muted">Bir emoji seç</span>}
       </div>
     </div>
   );

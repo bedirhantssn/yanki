@@ -1,4 +1,5 @@
 import "server-only";
+import { listEmojis, listStickers } from "./space-assets";
 import { randomInt, randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, gt, inArray, lt } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -157,6 +158,8 @@ export async function spaceState(spaceId: string, meId: string) {
       return { id: m.id, name: m.name, image: m.image, tag: m.tag, deco: m.deco, nameStyle: m.nameStyle, role: m.role, roleIds: mroles.get(m.id) ?? [], online: presence !== "offline", presence, customStatus: m.customStatus };
     }),
     voice, // oda kodu → içerideki kişiler
+    emojis: await listEmojis(spaceId),
+    stickers: await listStickers(spaceId),
     categories: await db.select({ id: schema.category.id, name: schema.category.name, position: schema.category.position })
       .from(schema.category).where(eq(schema.category.spaceId, spaceId)).orderBy(asc(schema.category.position)),
     roles: roles.map((r) => ({ id: r.id, name: r.name, color: r.color, position: r.position, permissions: r.permissions, hoist: r.hoist })),

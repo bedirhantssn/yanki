@@ -5,6 +5,9 @@ import { db, schema } from "@/db";
 import { has, PERM } from "./permissions";
 import { permsOf } from "./roles";
 import { rateLimited } from "./rate-limit";
+import { blobEnabled, cleanAttachments } from "./uploads";
+import { del } from "@vercel/blob";
+import type { Attachment } from "@/db/schema";
 
 const { roomMessage: m, reaction, readState, channel, dm, typing } = schema;
 
@@ -17,6 +20,7 @@ export type Msg = {
   reactions: { emoji: string; count: number; me: boolean }[];
   replyTo: { id: string; identity: string; name: string; text: string; deleted: boolean } | null;
   pinned: boolean;
+  attachments: Attachment[];
 };
 
 async function withReactions(rows: (typeof m.$inferSelect)[], me: string): Promise<Msg[]> {
@@ -39,6 +43,7 @@ async function withReactions(rows: (typeof m.$inferSelect)[], me: string): Promi
     reactions: [...(by.get(r.id) ?? new Map()).entries()].map(([emoji, v]) => ({ emoji, ...v })),
     replyTo: r.replyToId ? rmap.get(r.replyToId) ?? { id: r.replyToId, identity: "", name: "", text: "", deleted: true } : null,
     pinned: !!r.pinnedAt,
+    attachments: r.deleted ? [] : r.attachments ?? [],
   }));
 }
 
@@ -65,7 +70,7 @@ export async function listMessages(roomId: string, me: string, opt: { since?: nu
   return { messages: await withReactions(rows.reverse(), me), more: rows.length === PAGE, lastRead };
 }
 
-export async function postMessage(roomId: string, u: { id: string; name: string }, text: string, replyTo?: string | null) {
+export async function postMessage(roomId: string, u: { id: string; name: string }, text: string, replyTo?: string | null, attachments: Attachment[] = []) {
   const now = new Date();
   // Yanıt yalnızca aynı odadaki bir mesaja olabilir
   let replyToId: string | null = null;
@@ -73,7 +78,7 @@ export async function postMessage(roomId: string, u: { id: string; name: string 
     const [r] = await db.select({ id: m.id }).from(m).where(and(eq(m.id, replyTo), eq(m.roomId, roomId))).limit(1);
     replyToId = r?.id ?? null;
   }
-  const row = { id: randomUUID(), roomId, authorId: u.id, authorIdentity: u.id, authorName: u.name, content: text, createdAt: now, updatedAt: now, replyToId };
+  const row = { id: randomUUID(), roomId, authorId: u.id, authorIdentity: u.id, authorName: u.name, content: text, createdAt: now, updatedAt: now, replyToId, attachments: attachments.length ? attachments : null };
   await db.delete(typing).where(and(eq(typing.roomId, roomId), eq(typing.userId, u.id)));
   await db.insert(m).values(row);
   await markRead(u.id, roomId);
@@ -113,6 +118,13 @@ export async function editMessage(id: string, text: string) {
 
 export async function deleteMessage(id: string) {
   await db.delete(reaction).where(eq(reaction.messageId, id));
+  // Ekleri de kaldır (veritabanındaki dosyalar ve Vercel Blob); çıkartma ve GIF'ler paylaşılır, dokunma
+  const [row] = await db.select({ a: m.attachments }).from(m).where(eq(m.id, id)).limit(1);
+  for (const a of row?.a ?? []) {
+    const k = /^\/api\/media\/(f-[A-Za-z0-9-]+)/.exec(a.url)?.[1];
+    if (k) await db.delete(schema.media).where(eq(schema.media.key, k));
+    else if (blobEnabled() && a.url.includes(".public.blob.vercel-storage.com/")) await del(a.url).catch(() => {});
+  }
   await db.update(m).set({ deleted: true, content: "", updatedAt: new Date() }).where(eq(m.id, id));
 }
 
@@ -201,10 +213,12 @@ export async function messagesGet(roomId: string, me: string, url: string) {
 }
 
 /** Mesaj uçlarının ortak POST'u: { typing: true } ya da { text, replyTo }. */
-export async function messagesPost(roomId: string, u: { id: string; name: string }, body: { text?: unknown; replyTo?: unknown; typing?: unknown }) {
+export async function messagesPost(roomId: string, u: { id: string; name: string }, body: { text?: unknown; replyTo?: unknown; typing?: unknown; attachments?: unknown }) {
   if (body.typing) { await setTyping(roomId, u); return { ok: true as const, typing: true as const }; }
   const t = typeof body.text === "string" ? body.text.trim().slice(0, 2000) : "";
-  if (!t) return { error: "Boş mesaj", status: 400 } as const;
+  const att = cleanAttachments(body.attachments);
+  if (att === null) return { error: "Geçersiz ek", status: 400 } as const;
+  if (!t && !att.length) return { error: "Boş mesaj", status: 400 } as const;
   if (await rateLimited(`chat:${u.id}`, 8, 10)) return { error: "Çok hızlı mesaj gönderiyorsun", status: 429 } as const;
-  return { ok: true as const, message: await postMessage(roomId, u, t, typeof body.replyTo === "string" ? body.replyTo : null) };
+  return { ok: true as const, message: await postMessage(roomId, u, t, typeof body.replyTo === "string" ? body.replyTo : null, att) };
 }
