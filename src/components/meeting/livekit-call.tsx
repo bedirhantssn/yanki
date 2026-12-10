@@ -27,7 +27,7 @@ export function LiveKitCall({ room, join, onLeave }: { room: MeetingRoom; join: 
       // dynacast: kimsenin izlemediği katmanlar gönderilmez. Kalabalık odaların anahtarı bu ikisi.
       options={{ adaptiveStream: true, dynacast: true, publishDefaults: { simulcast: true } }}
       onDisconnected={(reason) => onLeave(left.current ? "left" : reason === DisconnectReason.PARTICIPANT_REMOVED ? "kicked" : "lost")}
-      className="h-screen"
+      className="h-full"
     >
       <Inner room={room} join={join} onLeaveClick={() => { left.current = true; }} />
       <RoomAudioRenderer />

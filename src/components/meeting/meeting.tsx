@@ -16,12 +16,20 @@ import type { Join, LeaveReason } from "./call";
 const Call = dynamic(() => import("./call").then((m) => m.Call));
 
 export type MeetingRoom = { code: string; name: string; kind: "meeting" | "stage"; isOwner: boolean; persistent: boolean; locked: boolean };
-type Exit = LeaveReason | "denied";
+export type Exit = LeaveReason | "denied";
 type Phase = { at: "prejoin" } | { at: "waiting"; requestId: string } | { at: "call"; join: Join } | { at: "left"; reason: Exit };
 
 const GUEST_KEY = "topx:guestName";
 
-export function Meeting({ room, me }: { room: MeetingRoom; me: Me | null }) {
+/**
+ * embedded: bir Evren'in ses kanalında, sayfanın içinde (üst başlık yok, ekranı doldurmaz).
+ * onExit: gömülü modda görüşme bitince çağrılır (ayrılma ekranını üst bileşen gösterir).
+ * onPhase: üst bileşen "katılmadan önce / görüşmede" durumunu bilsin.
+ */
+export function Meeting({ room, me, embedded = false, onExit, onPhase }: {
+  room: MeetingRoom; me: Me | null; embedded?: boolean;
+  onExit?: (reason: Exit) => void; onPhase?: (at: Phase["at"]) => void;
+}) {
   // Sahnede yalnızca oda sahibi konuşmacı olarak başlar; diğerleri dinleyici.
   const listener = room.kind === "stage" && !room.isOwner;
   const media = useLocalMedia({ enabled: !listener });
@@ -75,6 +83,9 @@ export function Meeting({ room, me }: { room: MeetingRoom; me: Me | null }) {
     }
   }
 
+  useEffect(() => { onPhase?.(phase.at); }, [phase.at, onPhase]);
+  const leave = (reason: Exit) => (embedded && onExit ? onExit(reason) : setPhase({ at: "left", reason }));
+
   if (phase.at === "left") {
     return <LeftScreen room={room} reason={phase.reason} onRejoin={() => window.location.reload()} />;
   }
@@ -83,18 +94,22 @@ export function Meeting({ room, me }: { room: MeetingRoom; me: Me | null }) {
       <Waiting
         room={room} requestId={phase.requestId}
         onAdmitted={(id) => enter(id).catch((e) => { setJoinError(e instanceof Error ? e.message : "Katılınamadı"); setPhase({ at: "prejoin" }); })}
-        onDenied={() => { media.stopAll(); setPhase({ at: "left", reason: "denied" }); }}
+        onDenied={() => { media.stopAll(); leave("denied"); }}
         onCancel={() => setPhase({ at: "prejoin" })}
       />
     );
   }
   if (phase.at === "call") {
-    return <Call room={room} join={phase.join} onLeave={(reason) => setPhase({ at: "left", reason })} />;
+    return (
+      <div className={embedded ? "h-full" : "h-screen"}>
+        <Call room={room} join={phase.join} onLeave={leave} />
+      </div>
+    );
   }
   return (
     <PreJoin
       room={room} me={me} media={media} listener={listener}
-      name={name} setName={setGuestName} onJoin={join} joining={joining} error={joinError}
+      name={name} setName={setGuestName} onJoin={join} joining={joining} error={joinError} embedded={embedded}
     />
   );
 }
@@ -103,9 +118,9 @@ export function Meeting({ room, me }: { room: MeetingRoom; me: Me | null }) {
 
 type Media = ReturnType<typeof useLocalMedia>;
 
-function PreJoin({ room, me, media, listener, name, setName, onJoin, joining, error }: {
+function PreJoin({ room, me, media, listener, name, setName, onJoin, joining, error, embedded }: {
   room: MeetingRoom; me: Me | null; media: Media; listener: boolean;
-  name: string; setName: (v: string) => void; onJoin: () => void; joining: boolean; error: string | null;
+  name: string; setName: (v: string) => void; onJoin: () => void; joining: boolean; error: string | null; embedded: boolean;
 }) {
   const level = useAudioLevel(media.stream, media.micOn);
   const [showDevices, setShowDevices] = useState(false);
@@ -113,13 +128,13 @@ function PreJoin({ room, me, media, listener, name, setName, onJoin, joining, er
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="flex items-center justify-between px-6 py-4">
+      {!embedded && <header className="flex items-center justify-between px-6 py-4">
         <Link href="/" aria-label="Ana sayfa"><Logo /></Link>
         <div className="flex items-center gap-2">
           <ThemeToggle />
           <UserMenu me={me} next={`/${room.code}`} />
         </div>
-      </header>
+      </header>}
 
       <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-6 pb-10 lg:grid-cols-[1.4fr_1fr]">
         <section>

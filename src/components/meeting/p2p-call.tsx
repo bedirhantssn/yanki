@@ -30,7 +30,7 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
       else onLeaveRef.current(e.type === "kicked" ? "kicked" : "lost");
     });
     void mesh.start();
-    return () => { off(); mesh.leave(); };
+    return () => { off(); mesh.leaveSoon(); };
   }, [mesh, flash]);
 
   const subscribeChat = useCallback((cb: (m: ChatMessage) => void) => {
@@ -88,7 +88,7 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
   const [crowdClosed, setCrowdClosed] = useState(false);
 
   return (
-    <div className="relative h-screen">
+    <div className="relative h-full">
       {crowded && !crowdClosed && (
         <div role="status" className="absolute bottom-24 left-1/2 z-30 flex w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 items-start gap-2 rounded-2xl border border-warning/40 bg-surface p-3 text-sm shadow-2xl">
           <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warning" />

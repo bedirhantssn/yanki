@@ -5,6 +5,7 @@ import { getJoinRequest, getRoomByCode } from "@/lib/rooms";
 import { createToken, livekitUrl, type Role } from "@/lib/livekit";
 import { createPeer, iceServers, mediaMode } from "@/lib/p2p";
 import { clientIp, rateLimited } from "@/lib/rate-limit";
+import { canEnterRoom } from "@/lib/spaces";
 
 /**
  * Odaya katılım anahtarı üretir.
@@ -24,6 +25,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/to
   const session = await getSession();
   const body = (await req.json().catch(() => ({}))) as { name?: unknown; requestId?: unknown };
   const isOwner = session?.user.id === room.ownerId;
+  // Evren kanalı: yalnızca üyeler
+  if (!(await canEnterRoom(room.spaceId, session?.user.id))) {
+    return NextResponse.json({ error: "Bu kanala yalnızca Evren üyeleri girebilir" }, { status: 403 });
+  }
 
   let admittedName: string | null = null;
   if (room.locked && !isOwner) {

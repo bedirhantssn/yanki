@@ -1,6 +1,6 @@
 import "server-only";
 import { randomInt, randomUUID } from "node:crypto";
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 
 const { room, roomVisit } = schema;
@@ -25,7 +25,7 @@ export function normalizeCode(input: string): string | null {
 
 export type Room = typeof room.$inferSelect;
 
-export async function createRoom(opts: { ownerId: string; name: string; kind: "meeting" | "stage"; persistent: boolean }) {
+export async function createRoom(opts: { ownerId: string; name: string; kind: "meeting" | "stage"; persistent: boolean; spaceId?: string }) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = newRoomCode();
     const rows = await db
@@ -56,13 +56,13 @@ export async function listMyRooms(userId: string) {
   const owned = await db
     .select()
     .from(room)
-    .where(and(eq(room.ownerId, userId), eq(room.persistent, true)))
+    .where(and(eq(room.ownerId, userId), eq(room.persistent, true), isNull(room.spaceId)))
     .orderBy(desc(room.createdAt));
   const visited = await db
     .select({ room, lastJoinedAt: roomVisit.lastJoinedAt })
     .from(roomVisit)
     .innerJoin(room, eq(room.id, roomVisit.roomId))
-    .where(and(eq(roomVisit.userId, userId), eq(room.persistent, true)))
+    .where(and(eq(roomVisit.userId, userId), eq(room.persistent, true), isNull(room.spaceId)))
     .orderBy(desc(roomVisit.lastJoinedAt))
     .limit(20);
 

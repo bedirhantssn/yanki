@@ -3,8 +3,9 @@
 import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
-  Video, Keyboard, Plus, Link2, Radio, Users, Check, Trash2, ChevronDown, Zap, CalendarPlus, X, Globe, ShieldCheck, Sparkles, Orbit,
+  Video, Keyboard, Plus, Link2, Radio, Users, Check, Trash2, ChevronDown, Zap, CalendarPlus, X, Globe, ShieldCheck, Sparkles, Orbit, Compass,
 } from "lucide-react";
+import { CreateSpaceDialog, JoinSpaceDialog, planetStyle } from "./space/dialogs";
 import { Logo, LogoMark } from "./logo";
 import { Avatar } from "./avatar";
 import { ThemeToggle, UserMenu } from "./user-menu";
@@ -13,8 +14,9 @@ import { createPersistentRoom, joinByCode, removeRoom, startInstantMeeting } fro
 
 export type RoomCard = { id: string; code: string; name: string; kind: "meeting" | "stage"; mine: boolean };
 
-export function Home({ me, rooms }: { me: Me | null; rooms: RoomCard[] }) {
+export function Home({ me, rooms, spaces }: { me: Me | null; rooms: RoomCard[]; spaces: { id: string; name: string }[] }) {
   const [creating, setCreating] = useState(false);
+  const [spaceDialog, setSpaceDialog] = useState<null | "create" | "join">(null);
   const tooMany = useSyncExternalStore(() => () => {}, () => new URLSearchParams(location.search).get("hata") === "cok-oda", () => false);
 
   return (
@@ -64,9 +66,34 @@ export function Home({ me, rooms }: { me: Me | null; rooms: RoomCard[] }) {
 
       <section className="relative mx-auto grid max-w-6xl gap-4 px-6 pb-16 sm:grid-cols-3">
         <Feature icon={<Link2 size={20} />} color="text-cyan" title="Tek bağlantı" desc="Kurulum, indirme, hesap yok. Bağlantıya dokunan görüşmede." />
-        <Feature icon={<Orbit size={20} />} color="text-primary" title="Kalıcı odalar" desc="Bağlantısı hiç değişmeyen odalar; mesajlar saklanır, istediğin zaman dön." />
+        <Feature icon={<Orbit size={20} />} color="text-primary" title="Evrenler" desc="Topluluğun için kalıcı bir yer: yazı ve ses kanalları, kim çevrimiçi, kim konuşuyor." />
         <Feature icon={<Radio size={20} />} color="text-nova" title="Sahne" desc="Konuşmacılar sahnede, dinleyiciler salonda. Söz isteyene söz ver." />
       </section>
+
+      {me && (
+        <section className="relative mx-auto max-w-6xl px-6 pb-12" aria-label="Evrenlerim">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-xl font-semibold tracking-tight">Evrenlerim</h2>
+            <button onClick={() => setSpaceDialog("join")} className="flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm hover:border-cyan/50">
+              <Compass size={16} className="text-cyan" /> Davetle katıl
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            {spaces.map((sp) => (
+              <Link key={sp.id} href={`/e/${sp.id}`} className="glass-card group flex flex-col items-center gap-3 rounded-3xl p-5 text-center transition hover:-translate-y-0.5 hover:border-primary/40">
+                <span className="flex h-16 w-16 items-center justify-center rounded-full text-xl font-bold text-white transition group-hover:scale-105" style={planetStyle(sp.id)}>
+                  {sp.name.trim().slice(0, 2).toLocaleUpperCase("tr")}
+                </span>
+                <span className="w-full truncate font-medium">{sp.name}</span>
+              </Link>
+            ))}
+            <button onClick={() => setSpaceDialog("create")} className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-border p-5 text-muted transition hover:border-success/60 hover:text-text">
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-surface-2 text-success"><Plus size={26} /></span>
+              <span className="font-medium">Evren oluştur</span>
+            </button>
+          </div>
+        </section>
+      )}
 
       {me && (
         <section className="relative mx-auto max-w-6xl px-6 pb-20">
@@ -94,6 +121,8 @@ export function Home({ me, rooms }: { me: Me | null; rooms: RoomCard[] }) {
       </footer>
 
       {creating && <CreateRoomDialog onClose={() => setCreating(false)} />}
+      {spaceDialog === "create" && <CreateSpaceDialog onClose={() => setSpaceDialog(null)} />}
+      {spaceDialog === "join" && <JoinSpaceDialog onClose={() => setSpaceDialog(null)} />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import {
-  pgTable, text, timestamp, boolean, pgEnum, primaryKey, index, jsonb, bigserial, bigint, integer,
+  pgTable, text, timestamp, boolean, pgEnum, primaryKey, index, jsonb, bigserial, bigint, integer, type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 // ── Kimlik doğrulama tabloları (Better Auth'un beklediği yapı) ─────────────
@@ -66,6 +66,8 @@ export const room = pgTable("room", {
   ownerId: text("owner_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   persistent: boolean("persistent").notNull().default(true), // kalıcı oda mı, tek seferlik mi
   locked: boolean("locked").notNull().default(false),         // kilitliyse sahibi dışındakiler bekleme odasına düşer
+  // Bir Evren'in kanalına aitse dolu: o zaman yalnızca Evren üyeleri girebilir
+  spaceId: text("space_id").references((): AnyPgColumn => space.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("room_owner_idx").on(t.ownerId)]);
 
@@ -143,3 +145,35 @@ export const appRateLimit = pgTable("app_rate_limit", {
   count: integer("count").notNull(),
   windowStart: timestamp("window_start").notNull(),
 });
+
+// ── Evrenler (topluluklar) ────────────────────────────────────────────────────
+// Bir Evren'in üyeleri ve kanalları var. Her kanal arkasında kalıcı bir "room" taşır:
+// yazı kanalının mesajları room_message'da, ses kanalının görüşmesi o odada.
+
+export const space = pgTable("space", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  ownerId: text("owner_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  inviteCode: text("invite_code").notNull().unique(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const spaceMember = pgTable("space_member", {
+  spaceId: text("space_id").notNull().references(() => space.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  role: text("role").notNull().default("member"), // owner | member
+  joinedAt: timestamp("joined_at").notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at").notNull().defaultNow(), // çevrimiçi göstergesi
+}, (t) => [primaryKey({ columns: [t.spaceId, t.userId] }), index("space_member_user_idx").on(t.userId)]);
+
+export const channelKind = pgEnum("channel_kind", ["text", "voice", "stage"]);
+
+export const channel = pgTable("channel", {
+  id: text("id").primaryKey(),
+  spaceId: text("space_id").notNull().references(() => space.id, { onDelete: "cascade" }),
+  roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  kind: channelKind("kind").notNull(),
+  position: integer("position").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("channel_space_idx").on(t.spaceId, t.position)]);

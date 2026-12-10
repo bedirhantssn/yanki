@@ -14,7 +14,7 @@ const ok = (c, m) => { console.log((c ? "GEÇTİ " : "KALDI ") + m); if (!c) fai
   // ── Misafir: ana sayfa
   const g = await (await b.newContext(ctxOpts)).newPage();
   await g.goto(BASE);
-  await g.waitForSelector("text=Bağlantıyla konuş.");
+  await g.waitForSelector("text=tek bağlantıyla buluş.");
   ok(await g.isVisible("a:has-text('Yeni görüşme')"), "Misafir ana sayfası açılıyor, Yeni görüşme butonu girişe yönlendiriyor");
   await g.screenshot({ path: D + "ana-sayfa.png" });
   await g.fill("input[name=code]", "bozuk");
@@ -39,7 +39,7 @@ const ok = (c, m) => { console.log((c ? "GEÇTİ " : "KALDI ") + m); if (!c) fai
   await p.click("button:has-text('Yeni görüşme')");
   await p.click("text=Kalıcı oda oluştur");
   await p.fill("input[name=name]", "Haftalık Toplantı");
-  await p.click("button:has-text('Oluştur')");
+  await p.click("[role=dialog] button:has-text('Oluştur')");
   await p.waitForURL(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/);
   const roomUrl = p.url();
   ok(true, "Kalıcı oda oluşturuldu: " + roomUrl.replace(BASE, ""));
@@ -108,7 +108,7 @@ const ok = (c, m) => { console.log((c ? "GEÇTİ " : "KALDI ") + m); if (!c) fai
   await p.click("button:has-text('Kalıcı oda')");
   await p.fill("input[name=name]", "Cuma Sahnesi");
   await p.click("button:has-text('Sahne')");
-  await p.click("button:has-text('Oluştur')");
+  await p.click("[role=dialog] button:has-text('Oluştur')");
   await p.waitForURL(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/);
   const stageUrl = p.url();
   await guest.goto(stageUrl);

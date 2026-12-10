@@ -1,0 +1,174 @@
+import "server-only";
+import { randomInt, randomUUID } from "node:crypto";
+import { and, asc, count, desc, eq, gt, inArray, lt } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { createRoom } from "./rooms";
+import { mediaMode } from "./p2p";
+import { TrackSource } from "livekit-server-sdk";
+import { roomService } from "./livekit";
+
+const { space, spaceMember, channel, room, user, roomPeer } = schema;
+
+export type Space = typeof space.$inferSelect;
+export type Channel = typeof channel.$inferSelect;
+export type ChannelKind = Channel["kind"];
+
+const ONLINE_MS = 60_000;
+const INVITE_CHARS = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const newInvite = () => Array.from({ length: 8 }, () => INVITE_CHARS[randomInt(INVITE_CHARS.length)]).join("");
+
+/** Kanal adı: yazı kanallarında Discord'daki gibi küçük harf ve tire; ses kanallarında serbest. */
+export function cleanChannelName(name: string, kind: ChannelKind) {
+  const n = name.replace(/\s+/g, " ").trim().slice(0, 40);
+  if (kind !== "text") return n;
+  return n.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 32);
+}
+
+export async function createSpace(ownerId: string, name: string) {
+  const id = randomUUID();
+  await db.insert(space).values({ id, name, ownerId, inviteCode: newInvite() });
+  await db.insert(spaceMember).values({ spaceId: id, userId: ownerId, role: "owner" });
+  await createChannel(id, ownerId, "genel", "text");
+  await createChannel(id, ownerId, "Sohbet Odası", "voice");
+  return id;
+}
+
+export async function createChannel(spaceId: string, ownerId: string, name: string, kind: ChannelKind) {
+  const clean = cleanChannelName(name, kind);
+  if (!clean) throw new Error("Kanal adı gerekli");
+  const r = await createRoom({ ownerId, name: clean, kind: kind === "stage" ? "stage" : "meeting", persistent: true, spaceId });
+  const [{ n }] = await db.select({ n: count() }).from(channel).where(eq(channel.spaceId, spaceId));
+  const id = randomUUID();
+  await db.insert(channel).values({ id, spaceId, roomId: r.id, name: clean, kind, position: n });
+  return id;
+}
+
+export async function deleteChannel(spaceId: string, channelId: string) {
+  const [c] = await db.select().from(channel).where(and(eq(channel.id, channelId), eq(channel.spaceId, spaceId))).limit(1);
+  if (!c) return false;
+  await db.delete(room).where(eq(room.id, c.roomId)); // kanal da (cascade) silinir
+  return true;
+}
+
+export async function getMembership(spaceId: string, userId: string) {
+  const [m] = await db.select().from(spaceMember).where(and(eq(spaceMember.spaceId, spaceId), eq(spaceMember.userId, userId))).limit(1);
+  return m ?? null;
+}
+
+export async function getSpace(spaceId: string) {
+  const [s] = await db.select().from(space).where(eq(space.id, spaceId)).limit(1);
+  return s ?? null;
+}
+
+export async function getSpaceByInvite(code: string) {
+  if (!/^[A-Za-z0-9]{6,16}$/.test(code)) return null;
+  const [s] = await db.select().from(space).where(eq(space.inviteCode, code)).limit(1);
+  if (!s) return null;
+  const [{ n }] = await db.select({ n: count() }).from(spaceMember).where(eq(spaceMember.spaceId, s.id));
+  return { ...s, memberCount: n };
+}
+
+export async function joinSpace(spaceId: string, userId: string) {
+  await db.insert(spaceMember).values({ spaceId, userId }).onConflictDoNothing();
+}
+
+export async function leaveSpace(spaceId: string, userId: string) {
+  await db.delete(spaceMember).where(and(eq(spaceMember.spaceId, spaceId), eq(spaceMember.userId, userId)));
+}
+
+export async function deleteSpace(spaceId: string) {
+  await db.delete(room).where(eq(room.spaceId, spaceId)); // kanalların odaları ve mesajları
+  await db.delete(space).where(eq(space.id, spaceId));
+}
+
+export async function regenerateInvite(spaceId: string) {
+  const inviteCode = newInvite();
+  await db.update(space).set({ inviteCode }).where(eq(space.id, spaceId));
+  return inviteCode;
+}
+
+export async function listMySpaces(userId: string) {
+  return db.select({ id: space.id, name: space.name, ownerId: space.ownerId })
+    .from(spaceMember).innerJoin(space, eq(space.id, spaceMember.spaceId))
+    .where(eq(spaceMember.userId, userId))
+    .orderBy(asc(spaceMember.joinedAt));
+}
+
+export async function listChannels(spaceId: string) {
+  return db.select({ id: channel.id, name: channel.name, kind: channel.kind, roomCode: room.code })
+    .from(channel).innerJoin(room, eq(room.id, channel.roomId))
+    .where(eq(channel.spaceId, spaceId))
+    .orderBy(asc(channel.position), asc(channel.createdAt));
+}
+
+export async function getChannel(spaceId: string, channelId: string) {
+  const [c] = await db.select({ id: channel.id, name: channel.name, kind: channel.kind, roomId: channel.roomId, roomCode: room.code, persistent: room.persistent })
+    .from(channel).innerJoin(room, eq(room.id, channel.roomId))
+    .where(and(eq(channel.id, channelId), eq(channel.spaceId, spaceId))).limit(1);
+  return c ?? null;
+}
+
+export type VoiceOccupant = { id: string; name: string; seed: string; mic: boolean; cam: boolean; screen: boolean };
+
+/** Evren'in anlık durumu: kanallar, üyeler (çevrimiçi mi), ses kanallarında kimler var. */
+export async function spaceState(spaceId: string, meId: string) {
+  // Çevrimiçi göstergesi: sık yazma yapmamak için en fazla 20 saniyede bir güncelle
+  await db.update(spaceMember).set({ lastSeenAt: new Date() })
+    .where(and(eq(spaceMember.spaceId, spaceId), eq(spaceMember.userId, meId), lt(spaceMember.lastSeenAt, new Date(Date.now() - 20_000))));
+
+  const [channels, members] = await Promise.all([
+    listChannels(spaceId),
+    db.select({ id: user.id, name: user.name, image: user.image, role: spaceMember.role, lastSeenAt: spaceMember.lastSeenAt })
+      .from(spaceMember).innerJoin(user, eq(user.id, spaceMember.userId))
+      .where(eq(spaceMember.spaceId, spaceId))
+      .orderBy(desc(spaceMember.lastSeenAt)).limit(500),
+  ]);
+  const now = Date.now();
+  const voice = await voiceOccupants(spaceId, channels.filter((c) => c.kind !== "text").map((c) => c.roomCode));
+  return {
+    channels,
+    members: members.map((m) => ({ id: m.id, name: m.name, image: m.image, role: m.role, online: now - m.lastSeenAt.getTime() < ONLINE_MS || m.id === meId })),
+    voice, // oda kodu → içerideki kişiler
+  };
+}
+
+async function voiceOccupants(spaceId: string, codes: string[]): Promise<Record<string, VoiceOccupant[]>> {
+  const out: Record<string, VoiceOccupant[]> = {};
+  if (!codes.length) return out;
+  if (mediaMode() === "p2p") {
+    const rows = await db.select({ code: room.code, id: roomPeer.id, identity: roomPeer.identity, name: roomPeer.name, state: roomPeer.state })
+      .from(roomPeer).innerJoin(room, eq(room.id, roomPeer.roomId))
+      .where(and(eq(room.spaceId, spaceId), inArray(room.code, codes), eq(roomPeer.kicked, false), gt(roomPeer.lastSeen, new Date(Date.now() - 20_000))));
+    for (const r of rows) {
+      const st = r.state as { mic?: boolean; cam?: boolean; screen?: boolean };
+      (out[r.code] ??= []).push({ id: r.id, name: r.name, seed: r.identity, mic: !!st.mic, cam: !!st.cam, screen: !!st.screen });
+    }
+    return out;
+  }
+  // LiveKit: sunucudan odadaki katılımcıları sor
+  await Promise.all(codes.map(async (code) => {
+    try {
+      const list = await roomService().listParticipants(code);
+      out[code] = list.map((p) => ({
+        id: p.identity, name: p.name || "Katılımcı", seed: p.identity,
+        mic: p.tracks.some((t) => t.source === TrackSource.MICROPHONE && !t.muted),
+        cam: p.tracks.some((t) => t.source === TrackSource.CAMERA && !t.muted),
+        screen: p.tracks.some((t) => t.source === TrackSource.SCREEN_SHARE),
+      }));
+    } catch { /* oda henüz yok */ }
+  }));
+  return out;
+}
+
+/** Bir kanaldaki odanın Evren üyeliğini kontrol eder (oda bir Evren'e aitse). */
+export async function canEnterRoom(roomSpaceId: string | null, userId: string | null | undefined) {
+  if (!roomSpaceId) return true;
+  if (!userId) return false;
+  return !!(await getMembership(roomSpaceId, userId));
+}
+
+/** Oda bir Evren kanalına aitse kanalın kimliği. */
+export async function channelForRoom(roomId: string) {
+  const [c] = await db.select({ id: channel.id, spaceId: channel.spaceId }).from(channel).where(eq(channel.roomId, roomId)).limit(1);
+  return c ?? null;
+}

@@ -22,7 +22,7 @@ const remoteVideoPlays = (page) =>
   await host.fill("input[name=email]", "e" + Date.now().toString(36) + "@example.com"); await host.fill("input[name=password]", "gizlisifre123");
   await host.click("button:has-text('Kayıt ol')"); await host.waitForURL(BASE + "/");
   await host.click("button:has-text('Yeni görüşme')"); await host.click("text=Kalıcı oda oluştur");
-  await host.fill("input[name=name]", "Proje Toplantısı"); await host.click("button:has-text('Oluştur')");
+  await host.fill("input[name=name]", "Proje Toplantısı"); await host.click("[role=dialog] button:has-text('Oluştur')");
   await host.waitForURL(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/);
   const roomUrl = host.url();
   await host.click("button:has-text('Şimdi katıl')");
@@ -163,7 +163,7 @@ const remoteVideoPlays = (page) =>
   await host.goto(BASE);
   await host.click("button:has-text('Kalıcı oda')");
   await host.fill("input[name=name]", "Cuma Sahnesi");
-  await host.click("button:has-text('Sahne')"); await host.click("button:has-text('Oluştur')");
+  await host.click("button:has-text('Sahne')"); await host.click("[role=dialog] button:has-text('Oluştur')");
   await host.waitForURL(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/);
   const stageUrl = host.url();
   await host.click("button:has-text('Şimdi katıl')");

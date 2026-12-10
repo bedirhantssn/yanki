@@ -73,7 +73,7 @@ const lastLink = (re) => { const all = [...fs.readFileSync(LOG, "utf8").matchAll
   const host = r;
   await host.goto(BASE);
   await host.click("button:has-text('Yeni görüşme')"); await host.click("text=Kalıcı oda oluştur");
-  await host.fill("input[name=name]", "Kilitli Oda"); await host.click("button:has-text('Oluştur')");
+  await host.fill("input[name=name]", "Kilitli Oda"); await host.click("[role=dialog] button:has-text('Oluştur')");
   await host.waitForURL(/\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/);
   const roomUrl = host.url(); const code = roomUrl.split("/").pop();
   await host.click("button:has-text('Şimdi katıl')"); await host.waitForSelector("text=Emre Metin (Sen)");

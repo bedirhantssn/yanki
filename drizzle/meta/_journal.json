@@ -36,6 +36,13 @@
       "when": 1796921516723,
       "tag": "0004_rate_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796923980051,
+      "tag": "0005_evrenler",
+      "breakpoints": true
     }
   ]
 }

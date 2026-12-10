@@ -82,7 +82,14 @@ export class Mesh {
   getSnapshot = () => this.snap;
   onEvent(cb: (e: MeshEvent) => void) { this.eventHandlers.add(cb); return () => { this.eventHandlers.delete(cb); }; }
 
+  private started = false;
+  private pendingLeave: ReturnType<typeof setTimeout> | undefined;
+
   async start() {
+    // React geliştirme modunda bileşen kapatılıp hemen yeniden açılır: bekleyen ayrılmayı iptal et
+    if (this.pendingLeave) { clearTimeout(this.pendingLeave); this.pendingLeave = undefined; return; }
+    if (this.started || this.stopped) return;
+    this.started = true;
     if (this.canSpeak) {
       if (this.opts.mic) await this.enableMic(true).catch(() => this.emit({ type: "error", text: "Mikrofona erişilemedi" }));
       if (this.opts.cam) await this.enableCam(true).catch(() => this.emit({ type: "error", text: "Kameraya erişilemedi" }));
@@ -90,6 +97,12 @@ export class Mesh {
     this.startAudioMeter();
     window.addEventListener("pagehide", this.onPageHide);
     void this.tick();
+  }
+
+  /** Bileşen kapanırken: hemen yeniden açılmazsa ayrıl. */
+  leaveSoon() {
+    clearTimeout(this.pendingLeave);
+    this.pendingLeave = setTimeout(() => { this.pendingLeave = undefined; this.leave(); }, 100);
   }
 
   /** Görüşmeden ayrıl: sunucuya haber ver, bağlantıları ve cihazları kapat. */
