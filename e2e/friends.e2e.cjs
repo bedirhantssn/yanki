@@ -132,7 +132,9 @@ async function register(b, opts, name) {
   await tileOf(a, "Ayşe Yıldız").waitFor({ timeout: 15000 });
   try {
     await a.click("[aria-label='Ekranını paylaş']");
-    ok(await wait(c, "text=Emre Metin sunuyor", 15000), "Yayın karşı tarafa ulaştı");
+    ok(await wait(c, "[data-stream-placeholder='Emre Metin']", 15000), "Yayın açılınca karşı tarafta 'Yayını izle' kutucuğu çıkıyor (otomatik izletilmez)");
+    await c.click("[data-stream-placeholder='Emre Metin'] button:has-text('Yayını izle')");
+    ok(await wait(c, "text=Emre Metin sunuyor", 15000), "'Yayını izle'ye basınca yayın geliyor");
     await c.waitForTimeout(1500);
     const layout = await c.evaluate(() => {
       const screen = [...document.querySelectorAll("[data-participant]")].find((x) => x.textContent.includes("sunuyor"));

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlertTriangle, Hand, MicOff, WifiOff } from "lucide-react";
 import { Avatar } from "../avatar";
-import { CallUI, useToast, type CallModel, type Join, type LeaveReason, type Person, type TileItem } from "./call-ui";
+import { CallUI, StreamPlaceholder, useToast, type CallModel, type Join, type LeaveReason, type Person, type TileItem } from "./call-ui";
 import { Mesh, type RemotePeer } from "./mesh";
 import type { MeetingRoom } from "./meeting";
 import type { ChatMessage } from "@/lib/chat-types";
@@ -65,16 +65,18 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
   cameraTiles.push({ key: `${me.id}:cam`, person: me, screen: false, speaking: snap.localSpeaking });
   streams.set(`${me.id}:cam`, { stream: snap.localCam, cam: snap.cam, mirror: true });
   if (snap.localScreen) {
-    screenTiles.push({ key: `${me.id}:screen`, person: me, screen: true, speaking: false });
+    screenTiles.push({ key: `${me.id}:screen`, person: me, screen: true, speaking: false, watched: true });
     streams.set(`${me.id}:screen`, { stream: snap.localScreen, cam: true, mirror: false });
   }
   for (const p of snap.peers) {
     const person = toPerson(p);
     cameraTiles.push({ key: `${p.id}:cam`, person, screen: false, speaking: p.speaking });
     streams.set(`${p.id}:cam`, { stream: p.camStream, cam: !!p.state.cam, mirror: false, failed: p.link === "failed" });
-    if (p.screenStream) {
-      screenTiles.push({ key: `${p.id}:screen`, person, screen: true, speaking: false });
-      streams.set(`${p.id}:screen`, { stream: p.screenStream, cam: true, mirror: false });
+    // Yayın: izliyorsam görüntüsü gelir; izlemiyorsam yalnızca "Yayını izle" kutucuğu
+    if (p.state.screen) {
+      const watched = snap.watching.includes(p.id);
+      screenTiles.push({ key: `${p.id}:screen`, person, screen: true, speaking: false, watched });
+      streams.set(`${p.id}:screen`, { stream: watched ? p.screenStream : null, cam: true, mirror: false });
     }
   }
 
@@ -86,6 +88,7 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
     mic: snap.mic, cam: snap.cam, screen: snap.screen, hand: snap.hand,
     people, cameraTiles, screenTiles,
     renderTile: (t, size) => {
+      if (t.screen && !t.watched) return <StreamPlaceholder name={t.person.name} onWatch={() => mesh.watch(t.person.id, true)} />;
       const s = streams.get(t.key);
       return <StreamTile item={t} stream={s?.stream ?? null} camOn={!!s?.cam} mirror={!!s?.mirror} failed={!!s?.failed} size={size} />;
     },
@@ -93,6 +96,7 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
     toggleCam: () => void mesh.toggleCam(),
     toggleScreen: () => void mesh.toggleScreen(),
     setHand: (v) => mesh.setHand(v),
+    watchScreen: (id, on) => mesh.watch(id, on),
     leave: () => { mesh.leave(); onLeave("left"); },
     subscribeChat,
   };

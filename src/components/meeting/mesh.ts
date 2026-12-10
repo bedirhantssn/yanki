@@ -12,7 +12,8 @@ import type { Role } from "./call-ui";
  * "Kibar eş" (perfect negotiation) yöntemi: iki taraf aynı anda teklif yaparsa, kimliği küçük olan geri çekilir.
  */
 
-type PeerState = { mic?: boolean; cam?: boolean; screen?: boolean; hand?: boolean; camStream?: string; screenStream?: string };
+/** watching: bu kişinin izlediği yayıncılar (eş kimlikleri). Yayın yalnızca izleyenlere gönderilir. */
+type PeerState = { mic?: boolean; cam?: boolean; screen?: boolean; hand?: boolean; camStream?: string; screenStream?: string; watching?: string[] };
 type RemoteInfo = { id: string; identity: string; name: string; role: Role; state: PeerState };
 type Signal = { id: number; from: string; kind: string; data: unknown };
 type SyncResponse = { me: { role: Role }; peers: RemoteInfo[]; signals: Signal[]; cursor: number };
@@ -26,6 +27,7 @@ export type MeshSnapshot = {
   status: "connecting" | "connected" | "reconnecting";
   role: Role;
   mic: boolean; cam: boolean; screen: boolean; hand: boolean;
+  watching: string[];
   localCam: MediaStream | null; localScreen: MediaStream | null; localSpeaking: boolean;
   peers: RemotePeer[];
 };
@@ -72,7 +74,7 @@ export class Mesh {
   }) {
     this.cursor = opts.cursor;
     this.snap = {
-      status: "connecting", role: opts.role, mic: false, cam: false, screen: false, hand: false,
+      status: "connecting", role: opts.role, mic: false, cam: false, screen: false, hand: false, watching: [],
       localCam: null, localScreen: null, localSpeaking: false, peers: [],
     };
   }
@@ -138,6 +140,14 @@ export class Mesh {
     } catch { /* kullanıcı vazgeçti */ }
   }
   setHand(v: boolean) { this.set({ hand: v }); this.kick(); }
+
+  /** Bir yayını izlemeye başla / bırak. Yayıncı bunu nabızdan görüp görüntüyü göndermeye başlar / keser. */
+  watch(peerId: string, on: boolean) {
+    const w = new Set(this.snap.watching);
+    if (on) w.add(peerId); else w.delete(peerId);
+    this.set({ watching: [...w] });
+    this.kick();
+  }
 
   /* ───────── Yerel cihazlar ───────── */
 
@@ -222,6 +232,8 @@ export class Mesh {
           state: {
             mic: this.snap.mic, cam: this.snap.cam, screen: this.snap.screen, hand: this.snap.hand,
             camStream: this.camStream.id, screenStream: this.screenStream?.id,
+            // Ayrılmış yayıncıları listeden düş
+            watching: this.snap.watching.filter((id) => this.remote.has(id)),
           },
         }),
       });
@@ -259,13 +271,18 @@ export class Mesh {
       this.refreshSenders();
     }
 
+    // Kimin yayınımı izlediği değiştiyse göndereceklerimi güncelle
+    const watchers = (m: Map<string, RemoteInfo>) => [...m.values()].filter((p) => p.state.watching?.includes(this.opts.peerId)).map((p) => p.id).sort().join(",");
+    const before = watchers(this.remote);
     this.remote = new Map(d.peers.map((p) => [p.id, p]));
+    const watchersChanged = before !== watchers(this.remote);
     // Gerekli bağlantıları kur, gidenlerinkini kapat. Sahnede dinleyiciler birbirine bağlanmaz.
     for (const p of d.peers) if (this.needLink(p) && !this.links.has(p.id)) this.openLink(p.id);
     for (const [id] of this.links) {
       const p = this.remote.get(id);
       if (!p || !this.needLink(p)) this.closeLink(id);
     }
+    if (watchersChanged && this.screenStream) this.refreshSenders();
     if (this.links.size !== this.lastLinkCount) { this.lastLinkCount = this.links.size; this.applyQuality(); }
 
     for (const s of d.signals) {
@@ -380,7 +397,10 @@ export class Mesh {
     const want: [MediaStreamTrack, MediaStream][] = [];
     if (this.canSpeak) {
       for (const t of this.camStream.getTracks()) want.push([t, this.camStream]);
-      if (this.screenStream) for (const t of this.screenStream.getTracks()) want.push([t, this.screenStream]);
+      // Yayın yalnızca izlemek isteyene gider (Discord'daki gibi; izlemeyenin hattı ve işlemcisi boşa yorulmaz)
+      const remoteId = [...this.links.entries()].find(([, x]) => x === l)?.[0];
+      const watcher = remoteId ? this.remote.get(remoteId)?.state.watching?.includes(this.opts.peerId) : false;
+      if (this.screenStream && watcher) for (const t of this.screenStream.getTracks()) want.push([t, this.screenStream]);
     }
     const senders = l.pc.getSenders();
     for (const s of senders) if (s.track && !want.some(([t]) => t === s.track)) l.pc.removeTrack(s);

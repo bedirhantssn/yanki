@@ -42,7 +42,7 @@ async function register(b, opts, name) {
     g.fillStyle = gr; g.fillRect(0, 0, 400, 300); g.fillStyle = "#fff"; g.font = "bold 120px sans-serif"; g.fillText("EM", 110, 190);
     return c.toDataURL("image/png").split(",")[1];
   });
-  await a.setInputFiles("input[aria-label='Profil resmi dosyası']", { name: "avatar.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await a.setInputFiles("input[aria-label='Resim yükle dosyası']", { name: "avatar.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
   ok(await wait(a, "[role=dialog][aria-label=Ayarlar] img[src^='/api/avatar/']"), "Profil resmi yüklendi ve önizlemede görünüyor");
   await a.click("button:has-text('Değişiklikleri kaydet')");
   ok(await wait(a, "button:has-text('Kaydedildi')"), "Profil kaydedildi");

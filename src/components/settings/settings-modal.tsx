@@ -9,6 +9,7 @@ import { ProfileCard, type Presence } from "../profile-card";
 import type { Me } from "../profile-dialog";
 import { Avatar } from "../avatar";
 import { useRouter } from "next/navigation";
+import { uploadImage } from "@/lib/shrink";
 import { Portal } from "../portal";
 
 export type SettingsTab = "account" | "profile" | "av" | "look";
@@ -124,49 +125,44 @@ function SaveBtn({ state }: { state: "idle" | "saving" | "saved" }) {
 
 /* ───────── Profil ───────── */
 
-/** Resmi ortadan kare kırpıp 256×256 WebP'ye küçült (gönderilen dosya birkaç on KB olur). */
-async function shrink(file: File): Promise<Blob> {
-  const bmp = await createImageBitmap(file);
-  const side = Math.min(bmp.width, bmp.height);
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  c.getContext("2d")!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 256, 256);
-  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("Resim işlenemedi"))), "image/webp", 0.85));
-}
-
-function AvatarUpload({ me, image, onChange }: { me: Me; image: string | null; onChange: (img: string | null) => void }) {
+/** Resim seçme düğmesi: seçileni küçültüp yükler. */
+export function ImagePick({ label, url, w, h, onDone, onRemove, current }: {
+  label: string; url: string; w: number; h: number; current: string | null;
+  onDone: (img: string) => void; onRemove: () => Promise<void>;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const upload = async (f: File) => {
-    setBusy(true); setError(null);
-    try {
-      const blob = await shrink(f);
-      const r = await fetch("/api/me/avatar", { method: "POST", headers: { "content-type": blob.type }, body: blob });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error ?? "Yüklenemedi");
-      onChange(d.image);
-    } catch (e) { setError(e instanceof Error ? e.message : "Yüklenemedi"); }
-    setBusy(false);
-  };
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={busy} onClick={() => input.current?.click()} className="flex items-center gap-2 rounded-full brand-gradient px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+          {busy && <Loader2 size={14} className="animate-spin" />} {label}
+        </button>
+        {current && <button type="button" disabled={busy} onClick={async () => { setBusy(true); await onRemove(); setBusy(false); }} className="rounded-full border border-border px-4 py-2 text-sm hover:bg-surface-2">Kaldır</button>}
+      </div>
+      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label={`${label} dosyası`}
+        onChange={async (e) => {
+          const f = e.target.files?.[0]; e.target.value = "";
+          if (!f) return;
+          setBusy(true); setError(null);
+          try { onDone(await uploadImage(url, f, w, h)); } catch (er) { setError(er instanceof Error ? er.message : "Yüklenemedi"); }
+          setBusy(false);
+        }} />
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
+    </div>
+  );
+}
+
+function AvatarUpload({ me, image, onChange }: { me: Me; image: string | null; onChange: (img: string | null) => void }) {
   return (
     <div>
       <Label>Profil resmi</Label>
       <div className="flex items-center gap-4">
         <Avatar name={me.name} seed={me.id} src={image} size={72} />
-        <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy} onClick={() => input.current?.click()} className="flex items-center gap-2 rounded-full brand-gradient px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
-            {busy && <Loader2 size={14} className="animate-spin" />} Resim yükle
-          </button>
-          {image && (
-            <button type="button" disabled={busy} onClick={async () => { const r = await fetch("/api/me/avatar", { method: "DELETE" }); if (r.ok) onChange(null); }}
-              className="rounded-full border border-border px-4 py-2 text-sm hover:bg-surface-2">Kaldır</button>
-          )}
-        </div>
-        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Profil resmi dosyası"
-          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
+        <ImagePick label="Resim yükle" url="/api/me/avatar" w={256} h={256} current={image} onDone={onChange}
+          onRemove={async () => { const r = await fetch("/api/me/avatar", { method: "DELETE" }); if (r.ok) onChange(null); }} />
       </div>
-      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
     </div>
   );
 }
@@ -174,6 +170,7 @@ function AvatarUpload({ me, image, onChange }: { me: Me; image: string | null; o
 function ProfileTab({ me }: { me: Me }) {
   const router = useRouter();
   const [image, setImage] = useState<string | null>(me.image);
+  const [bannerImage, setBannerImage] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [bio, setBio] = useState("");
   const [banner, setBanner] = useState<string | null>(null);
@@ -187,7 +184,7 @@ function ProfileTab({ me }: { me: Me }) {
     let off = false;
     fetch(`/api/users/${me.id}`).then((r) => r.json()).then((d) => {
       if (off) return;
-      setBio(d.bio ?? ""); setTag(d.tag ?? ""); setBanner(d.bannerColor); setCustom(d.customStatus ?? ""); setStatus(d.status); setCreated(d.createdAt); setLoaded(true);
+      setBio(d.bio ?? ""); setTag(d.tag ?? ""); setBannerImage(d.bannerImage ?? null); setBanner(d.bannerColor); setCustom(d.customStatus ?? ""); setStatus(d.status); setCreated(d.createdAt); setLoaded(true);
     }).catch(() => setLoaded(true));
     return () => { off = true; };
   }, [me.id]);
@@ -198,6 +195,12 @@ function ProfileTab({ me }: { me: Me }) {
       <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
         <div className="space-y-5">
         <AvatarUpload me={me} image={image} onChange={(img) => { setImage(img); router.refresh(); }} />
+        <div>
+          <Label>Profil afişi</Label>
+          <ImagePick label="Afiş yükle" url="/api/me/banner" w={960} h={320} current={bannerImage} onDone={setBannerImage}
+            onRemove={async () => { const r = await fetch("/api/me/banner", { method: "DELETE" }); if (r.ok) setBannerImage(null); }} />
+          <p className="mt-1 text-xs text-muted">Geniş bir resim seç (3:1). Afiş yoksa aşağıdaki renk kullanılır.</p>
+        </div>
         <form
           className="space-y-5"
           onSubmit={async (e) => {
@@ -244,7 +247,7 @@ function ProfileTab({ me }: { me: Me }) {
         </div>
         <div>
           <Label>Önizleme</Label>
-          <ProfileCard p={{ id: me.id, name: me.name, username: me.username, image, tag: tag || null, status, customStatus: custom || null, bio: bio || null, bannerColor: banner, createdAt: created }} />
+          <ProfileCard p={{ id: me.id, name: me.name, username: me.username, image, bannerImage, tag: tag || null, status, customStatus: custom || null, bio: bio || null, bannerColor: banner, createdAt: created }} />
         </div>
       </div>
     </div>

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { Check, Clock, Loader2, MessageSquare, UserPlus, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { Avatar } from "./avatar";
 import { Portal } from "./portal";
 import { TagBadge } from "./name";
@@ -35,24 +36,27 @@ export function AvatarWithStatus({ name, seed, src, size, presence, ring }: { na
 }
 
 export type Profile = {
-  id: string; name: string; username: string | null; image?: string | null; tag?: string | null; status: Presence; customStatus: string | null;
+  id: string; name: string; username: string | null; image?: string | null; tag?: string | null; bannerImage?: string | null; status: Presence; customStatus: string | null;
   bio: string | null; bannerColor: string | null; createdAt: number;
+  relation?: "self" | "friend" | "incoming" | "outgoing" | "none";
 };
 
 /** Profil kartı (ayarlardaki önizleme ve üyeye tıklayınca açılan pencere aynı kartı kullanır). */
-export function ProfileCard({ p }: { p: Profile }) {
-  const banner = p.bannerColor
-    ? { background: `linear-gradient(135deg, ${p.bannerColor}, color-mix(in srgb, ${p.bannerColor} 55%, #05060f))` }
+export function ProfileCard({ p, actions }: { p: Profile; actions?: React.ReactNode }) {
+  const banner = p.bannerImage
+    ? { backgroundImage: `url(${p.bannerImage})`, backgroundSize: "cover", backgroundPosition: "center" }
+    : p.bannerColor ? { background: `linear-gradient(135deg, ${p.bannerColor}, color-mix(in srgb, ${p.bannerColor} 55%, #05060f))` }
     : undefined;
   return (
     <div className="glass-card w-full overflow-hidden rounded-3xl" data-profile={p.name}>
-      <div className={`h-24 ${banner ? "" : "brand-gradient"}`} style={banner} />
+      <div className={`${p.bannerImage ? "h-32" : "h-24"} ${banner ? "" : "brand-gradient"}`} style={banner} data-banner={p.bannerImage ? "image" : "color"} />
       <div className="px-5 pb-5">
         <div className="-mt-11 mb-3">
           <span className="inline-block rounded-full border-[6px] border-[#11142a]">
             <AvatarWithStatus name={p.name} seed={p.id} src={p.image} size={80} presence={p.status} />
           </span>
         </div>
+        {actions && <div className="-mt-12 mb-4 flex justify-end gap-2">{actions}</div>}
         <h3 className="flex items-center text-xl font-bold tracking-tight">{p.name}<TagBadge tag={p.tag} /></h3>
         {p.username && <p className="text-sm text-muted">@{p.username}</p>}
         {p.customStatus && <p className="mt-2 rounded-xl bg-surface-2 px-3 py-2 text-sm">{p.customStatus}</p>}
@@ -92,7 +96,7 @@ export function ProfileModal({ userId, onClose }: { userId: string; onClose: () 
     <div role="dialog" aria-modal="true" aria-label="Profil" className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4 backdrop-blur-md" onClick={onClose}>
       <div className="relative w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
         <button onClick={onClose} aria-label="Kapat" className="absolute right-3 top-3 z-10 rounded-full bg-black/40 p-1.5 text-white hover:bg-black/60"><X size={16} /></button>
-        {p ? <ProfileCard p={p} /> : (
+        {p ? <ProfileCard p={p} actions={<ProfileActions p={p} onChange={(rel) => setP({ ...p, relation: rel })} onClose={onClose} />} /> : (
           <div className="glass-card flex h-60 items-center justify-center rounded-3xl text-muted">
             {error ? "Profil açılamadı" : <Loader2 className="animate-spin" />}
           </div>
@@ -100,5 +104,46 @@ export function ProfileModal({ userId, onClose }: { userId: string; onClose: () 
       </div>
     </div>
     </Portal>
+  );
+}
+
+/** Profil kartındaki düğmeler: arkadaş değilse "Arkadaş ekle", arkadaşsa "Mesaj gönder" (DM'e gider). */
+function ProfileActions({ p, onChange, onClose }: { p: Profile; onChange: (r: Profile["relation"]) => void; onClose: () => void }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!p.relation || p.relation === "self") return null;
+  const btn = "flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-60";
+  const message = async () => {
+    setBusy(true); setError(null);
+    const r = await fetch("/api/dms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId: p.id }) });
+    const d = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (r.ok) { onClose(); router.push(`/me/${d.id}`); } else setError(d.error ?? "Açılamadı");
+  };
+  const add = async () => {
+    setBusy(true); setError(null);
+    const r = await fetch("/api/friends", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId: p.id }) });
+    const d = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (r.ok) onChange(d.accepted ? "friend" : "outgoing"); else setError(d.error ?? "Gönderilemedi");
+  };
+  const accept = async () => {
+    setBusy(true);
+    const r = await fetch(`/api/friends/${p.id}`, { method: "POST" });
+    setBusy(false);
+    if (r.ok) onChange("friend");
+  };
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <div className="flex gap-2">
+        {p.relation === "friend" && <button disabled={busy} onClick={message} className={`${btn} brand-gradient text-white`}><MessageSquare size={15} /> Mesaj gönder</button>}
+        {p.relation === "none" && <button disabled={busy} onClick={add} className={`${btn} bg-success text-black`}><UserPlus size={15} /> Arkadaş ekle</button>}
+        {p.relation === "incoming" && <button disabled={busy} onClick={accept} className={`${btn} bg-success text-black`}><Check size={15} /> İsteği kabul et</button>}
+        {p.relation === "outgoing" && <span className={`${btn} border border-border text-muted`}><Clock size={15} /> İstek gönderildi</span>}
+        {p.relation !== "friend" && <button disabled={busy} onClick={message} title="Mesaj gönder" aria-label="Mesaj gönder" className={`${btn} border border-border bg-surface-2 px-3`}><MessageSquare size={15} /></button>}
+      </div>
+      {error && <p role="alert" className="rounded-lg bg-black/60 px-2 py-1 text-xs text-danger">{error}</p>}
+    </div>
   );
 }

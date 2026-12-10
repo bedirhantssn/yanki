@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LiveKitRoom, RoomAudioRenderer, useConnectionState, useLocalParticipant, useLocalParticipantPermissions,
   useParticipantAttributes, useParticipants, useRoomContext, useSpeakingParticipants, useTracks, type TrackReferenceOrPlaceholder,
 } from "@livekit/components-react";
 import { ConnectionState, DisconnectReason, RoomEvent, Track, type Participant, type TrackPublication } from "livekit-client";
 import { ParticipantTile } from "./participant-tile";
-import { CallUI, useToast, type CallModel, type Join, type LeaveReason, type Person, type Role, type TileItem } from "./call-ui";
+import { CallUI, StreamPlaceholder, useToast, type CallModel, type Join, type LeaveReason, type Person, type Role, type TileItem } from "./call-ui";
 import type { MeetingRoom } from "./meeting";
 import { CHAT_TOPIC, type ChatMessage } from "@/lib/chat-types";
 import { registerCall, unregisterCall, useVoice } from "@/lib/voice-store";
@@ -95,6 +95,16 @@ function Inner({ room, join, onLeaveClick }: { room: MeetingRoom; join: LkJoin; 
 
   const cameraTracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: true }], { onlySubscribed: false });
   const screenTracks = useTracks([Track.Source.ScreenShare], { onlySubscribed: false });
+  // Yayın yalnızca izleyene iner: izlemediğim yayınlara abone olma (LiveKit sunucusu bana göndermez)
+  const [watching, setWatching] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    for (const t of screenTracks) {
+      if (t.participant.isLocal || !t.publication) continue;
+      const pub = t.publication as unknown as { setSubscribed?: (v: boolean) => void; isSubscribed?: boolean };
+      const want = watching.has(t.participant.identity);
+      if (pub.setSubscribed && pub.isSubscribed !== want) pub.setSubscribed(want);
+    }
+  }, [screenTracks, watching]);
   const refs = new Map<string, TrackReferenceOrPlaceholder>();
   const speakingIds = new Set(speakingList.map((p) => p.identity));
   const toTile = (t: TrackReferenceOrPlaceholder): TileItem => {
@@ -117,8 +127,9 @@ function Inner({ room, join, onLeaveClick }: { room: MeetingRoom; join: LkJoin; 
     canSpeak, mic: isMicrophoneEnabled, cam: isCameraEnabled, screen: isScreenShareEnabled, hand,
     people,
     cameraTiles: cameraTracks.map(toTile),
-    screenTiles: screenTracks.map(toTile),
+    screenTiles: screenTracks.map((t) => ({ ...toTile(t), watched: t.participant.isLocal || watching.has(t.participant.identity) })),
     renderTile: (t, size) => {
+      if (t.screen && !t.watched) return <StreamPlaceholder name={t.person.name} onWatch={() => setWatching((w) => new Set(w).add(t.person.id))} />;
       const ref = refs.get(t.key);
       return ref ? <ParticipantTile trackRef={ref} size={size} /> : null;
     },
@@ -129,6 +140,7 @@ function Inner({ room, join, onLeaveClick }: { room: MeetingRoom; join: LkJoin; 
       audio: true, contentHint: "detail", resolution: { width: 1920, height: 1080, frameRate: 15 },
     }).catch(() => {}); },
     setHand: (v) => { void localParticipant.setAttributes({ hand: v ? "1" : "" }); },
+    watchScreen: (id, on) => setWatching((w) => { const n = new Set(w); if (on) n.add(id); else n.delete(id); return n; }),
     leave: () => { onLeaveClick(); void lkRoom.disconnect(); },
     subscribeChat,
   };

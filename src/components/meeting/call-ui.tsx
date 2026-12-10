@@ -25,7 +25,8 @@ export type LeaveReason = "left" | "lost" | "kicked";
 
 /** Görüşmedeki bir kişi (LiveKit katılımcısı ya da doğrudan bağlantıdaki eş). */
 export type Person = { id: string; name: string; seed: string; guest: boolean; isLocal: boolean; role: Role; hand: boolean; mic: boolean };
-export type TileItem = { key: string; person: Person; screen: boolean; speaking: boolean };
+/** watched: yayın kutucuğunda, bu yayını izliyor muyum (kendi yayınım hep izlenmiş sayılır). */
+export type TileItem = { key: string; person: Person; screen: boolean; speaking: boolean; watched?: boolean };
 
 /** Arayüzün görüşme altyapısından beklediği her şey. */
 export type CallModel = {
@@ -38,6 +39,8 @@ export type CallModel = {
   screenTiles: TileItem[];
   renderTile: (t: TileItem, size: "lg" | "sm") => ReactNode;
   toggleMic: () => void; toggleCam: () => void; toggleScreen: () => void; setHand: (v: boolean) => void;
+  /** Bir kişinin yayınını izlemeye başla / bırak (yayın yalnızca izleyene gönderilir). */
+  watchScreen: (personId: string, on: boolean) => void;
   leave: () => void;
   subscribeChat: (cb: (m: ChatMessage) => void) => () => void;
 };
@@ -125,15 +128,18 @@ export function CallUI({ room, role, model, toast, flash }: {
     for (const t of list) if (!order.has(t.key)) order.set(t.key, order.size);
     return [...list].sort((a, b) => Number(b.person.isLocal) - Number(a.person.isLocal) || order.get(a.key)! - order.get(b.key)!);
   }, [model.cameraTiles, room.kind, order]);
-  const screenTracks = model.screenTiles;
+  // Yayınlar: izlediğim ilk yayın üstte büyük ("odak"); diğer yayınlar (izlemediklerim ve kendi yayınım) kutucuk olur
+  const focus = model.screenTiles.find((t) => t.watched && !t.person.isLocal) ?? null;
+  const screenTiles = model.screenTiles.filter((t) => t !== focus);
   const listeners = room.kind === "stage" ? people.filter((p) => p.role === "listener").length : 0;
 
   const mobile = useIsMobile();
   const canShare = useCanShareScreen();
   const perPage = mobile ? PAGE_MOBILE : PAGE;
-  const pages = Math.max(1, Math.ceil(tiles.length / perPage));
+  const all = [...screenTiles, ...tiles];
+  const pages = Math.max(1, Math.ceil(all.length / perPage));
   const curPage = Math.min(page, pages - 1);
-  const visible = tiles.slice(curPage * perPage, curPage * perPage + perPage);
+  const visible = all.slice(curPage * perPage, curPage * perPage + perPage);
 
   const unread = panel === "chat" ? 0 : chat.messages.filter((m) => m.identity !== model.myIdentity && m.ts > chat.seenTs).length;
   // Sohbet paneli açılırken ve kapanırken "okundu" işaretini güncelle
@@ -157,13 +163,17 @@ export function CallUI({ room, role, model, toast, flash }: {
           )}
 
           <div className="relative min-h-0 flex-1">
-            {screenTracks.length > 0 ? (
+            {focus ? (
               // Yayın (ekran paylaşımı) her zaman üstte ve büyük; katılımcılar altında yatay şerit.
               // Birden fazla kişi yayın açtıysa ilk yayın büyük, diğerleri şeridin başında.
               <div className="flex h-full flex-col gap-3">
-                <div className="min-h-0 flex-1">{model.renderTile(screenTracks[0], "lg")}</div>
+                <div className="relative min-h-0 flex-1">
+                  {model.renderTile(focus, "lg")}
+                  <button onClick={() => model.watchScreen(focus.person.id, false)}
+                    className="absolute right-3 top-3 z-10 rounded-full bg-black/60 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur hover:bg-black/80">İzlemeyi bırak</button>
+                </div>
                 <div className="flex h-24 shrink-0 gap-3 overflow-x-auto sm:h-32" aria-label="Katılımcılar">
-                  {[...screenTracks.slice(1), ...tiles].map((t) => (
+                  {all.map((t) => (
                     <div key={t.key} className="aspect-video h-full shrink-0">{model.renderTile(t, "sm")}</div>
                   ))}
                 </div>
@@ -176,7 +186,7 @@ export function CallUI({ room, role, model, toast, flash }: {
             ) : (
               <Grid tiles={visible} mobile={mobile} render={model.renderTile} />
             )}
-            {pages > 1 && !screenTracks.length && (
+            {pages > 1 && !focus && (
               <>
                 <PageBtn side="left" disabled={curPage === 0} onClick={() => setPage(curPage - 1)} />
                 <PageBtn side="right" disabled={curPage >= pages - 1} onClick={() => setPage(curPage + 1)} />
@@ -482,4 +492,16 @@ function useRoomChat(code: string, token: string, subscribe: CallModel["subscrib
   const markSeen = () => setSeenTs(messages.at(-1)?.ts ?? Date.now());
 
   return { messages, loading, more, loadMore, send, seenTs, markSeen };
+}
+
+/** İzlenmeyen yayın kutucuğu: CANLI rozeti ve "Yayını izle" düğmesi (görüntü gönderilmez). */
+export function StreamPlaceholder({ name, onWatch }: { name: string; onWatch: () => void }) {
+  return (
+    <div className="relative flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl border border-border bg-gradient-to-br from-[#1b1440] to-[#0b0e1f]" data-stream-placeholder={name}>
+      <span className="absolute left-2 top-2 rounded-md bg-danger px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white">CANLI</span>
+      <MonitorUp size={28} className="text-muted" />
+      <p className="px-3 text-center text-sm"><b>{name}</b> ekranını paylaşıyor</p>
+      <button onClick={onWatch} className="rounded-full brand-gradient px-4 py-2 text-sm font-semibold text-white">Yayını izle</button>
+    </div>
+  );
 }

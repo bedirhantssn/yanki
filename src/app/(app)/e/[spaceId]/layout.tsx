@@ -35,7 +35,7 @@ async function Loader({ params }: { params: LayoutProps<"/e/[spaceId]">["params"
   const [spaces, state] = await Promise.all([listMySpaces(u.id), spaceState(spaceId, u.id)]);
   return (
     <SpaceApp
-      space={{ id: space.id, name: space.name, ownerId: space.ownerId }}
+      space={{ id: space.id, name: space.name, ownerId: space.ownerId, iconImage: space.iconImage, bannerImage: space.bannerImage }}
       spaces={spaces}
       initial={state}
       me={{ id: u.id, name: u.name, username: u.username ?? null, email: u.email, image: u.image ?? null }}

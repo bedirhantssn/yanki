@@ -107,6 +107,7 @@ function sanitizeState(s: Record<string, unknown>) {
   return {
     mic: s.mic === true, cam: s.cam === true, screen: s.screen === true, hand: s.hand === true,
     camStream: str(s.camStream), screenStream: str(s.screenStream),
+    watching: Array.isArray(s.watching) ? s.watching.filter((x): x is string => typeof x === "string").slice(0, 25).map((x) => x.slice(0, 64)) : [],
   };
 }
 

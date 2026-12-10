@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getSession } from "@/lib/session";
-import { areFriends } from "@/lib/friends";
+import { areFriends, relation } from "@/lib/friends";
 
 /**
  * Profil kartı. Yalnızca kendine, arkadaşlarına ya da aynı Evren'de bulunduğun kişilere açık
@@ -20,12 +20,12 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/users/[id]">) {
   }
   const u = schema.user;
   const [p] = await db.select({
-    id: u.id, name: u.name, image: u.image, tag: u.tag, username: u.username, displayUsername: u.displayUsername, status: u.status, customStatus: u.customStatus,
+    id: u.id, name: u.name, image: u.image, tag: u.tag, bannerImage: u.bannerImage, username: u.username, displayUsername: u.displayUsername, status: u.status, customStatus: u.customStatus,
     bio: u.bio, bannerColor: u.bannerColor, createdAt: u.createdAt,
   }).from(u).where(eq(u.id, id)).limit(1);
   if (!p) return NextResponse.json({ error: "Profil bulunamadı" }, { status: 404 });
   // Görünmez olan başkalarına çevrimdışı görünür
   const status = id !== session.user.id && p.status === "invisible" ? "offline" : p.status;
   const { displayUsername, ...rest } = p;
-  return NextResponse.json({ ...rest, username: displayUsername ?? p.username, status, createdAt: p.createdAt.getTime() });
+  return NextResponse.json({ ...rest, username: displayUsername ?? p.username, status, createdAt: p.createdAt.getTime(), relation: await relation(session.user.id, id) });
 }

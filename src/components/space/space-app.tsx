@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
-  Hash, Volume2, Radio, Plus, ChevronDown, UserPlus, Trash2, LogOut, Users, Menu, X, MicOff, MonitorUp, Video,
+  Hash, Volume2, Radio, Plus, ChevronDown, UserPlus, Trash2, LogOut, Users, Menu, X, MicOff, Video,
   Check, Link2, RefreshCw, Settings2, Settings,
 } from "lucide-react";
 import { Avatar, PeopleMeta, type PersonMeta } from "../avatar";
@@ -19,7 +19,7 @@ import { Rail, type SpaceSummary } from "../app/rail";
 import { useVoiceHost } from "../app/voice-host";
 import { has, PERM } from "@/lib/permissions";
 
-export type ChannelItem = { id: string; name: string; kind: "text" | "voice" | "stage"; roomCode: string };
+export type ChannelItem = { id: string; name: string; kind: "text" | "voice" | "stage"; roomCode: string; unread?: boolean };
 export type MemberItem = {
   id: string; name: string; image: string | null; tag: string | null; role: string; roleIds: string[];
   online: boolean; presence: Presence; customStatus: string | null;
@@ -31,6 +31,7 @@ export type { SpaceSummary };
 export type SpaceState = {
   channels: ChannelItem[]; members: MemberItem[]; voice: Record<string, Occupant[]>;
   roles: RoleItem[]; me: { perms: number; top: number; owner: boolean };
+  unreadSpaces: string[];
 };
 
 const icon = (k: ChannelItem["kind"], size = 18) =>
@@ -103,10 +104,10 @@ export function SpaceApp({ space, spaces, initial, me }: {
       {/* Telefon: soldan açılan menü */}
       {navOpen && <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm md:hidden" onClick={() => setNavOpen(false)} />}
       <div className={`fixed inset-y-0 left-0 z-50 flex transition-transform md:static md:translate-x-0 ${navOpen ? "translate-x-0" : "-translate-x-full"}`}>
-        <Rail spaces={spaces} activeId={space.id} onCreate={() => setDialog("space")} onJoin={() => setDialog("join")} />
+        <Rail spaces={spaces} activeId={space.id} unread={state.unreadSpaces} onCreate={() => setDialog("space")} onJoin={() => setDialog("join")} />
         <aside className="glass-card flex w-64 flex-col rounded-none border-y-0 border-l-0">
           <SpaceHeader
-            name={space.name} isOwner={isOwner}
+            name={space.name} banner={space.bannerImage} isOwner={isOwner}
             canChannels={can(PERM.MANAGE_CHANNELS)} canSettings={can(PERM.MANAGE_ROLES) || can(PERM.KICK_MEMBERS) || can(PERM.MANAGE_SPACE)}
             onInvite={() => setDialog("invite")} onChannel={() => setDialog("channel")} onSettings={() => setDialog("settings")}
             onLeave={async () => {
@@ -154,7 +155,8 @@ export function SpaceApp({ space, spaces, initial, me }: {
           <div className="relative min-w-0 flex-1">
             {current?.kind === "text" && (
               <TextChannel key={current.id} base={`/api/spaces/${space.id}/channels/${current.id}/messages`}
-                title={`#${current.name}`} welcome={`#${current.name} kanalına hoş geldin!`} sub={`Burası #${current.name} kanalının başlangıcı.`} me={me} />
+                title={`#${current.name}`} welcome={`#${current.name} kanalına hoş geldin!`} sub={`Burası #${current.name} kanalının başlangıcı.`} me={me}
+                canModerate={can(PERM.MANAGE_MESSAGES)} />
             )}
             {current && current.kind !== "text" && (
               host.voice?.key === current.id
@@ -186,8 +188,8 @@ export function SpaceApp({ space, spaces, initial, me }: {
 
 /* ───────── Evren başlığı ve menüsü ───────── */
 
-function SpaceHeader({ name, isOwner, canChannels, canSettings, onInvite, onChannel, onSettings, onLeave, onDelete }: {
-  name: string; isOwner: boolean; canChannels: boolean; canSettings: boolean;
+function SpaceHeader({ name, banner, isOwner, canChannels, canSettings, onInvite, onChannel, onSettings, onLeave, onDelete }: {
+  name: string; banner?: string | null; isOwner: boolean; canChannels: boolean; canSettings: boolean;
   onInvite: () => void; onChannel: () => void; onSettings: () => void; onLeave: () => void; onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -200,12 +202,15 @@ function SpaceHeader({ name, isOwner, canChannels, canSettings, onInvite, onChan
   const item = "flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-surface-3";
   return (
     <div ref={ref} className="relative border-b border-border">
-      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-14 w-full items-center justify-between px-4 font-semibold hover:bg-surface-2">
+      <button onClick={() => setOpen(!open)} aria-expanded={open}
+        className={`relative flex w-full items-center justify-between px-4 font-semibold ${banner ? "h-32 items-start bg-cover bg-center pt-3 text-white" : "h-14 hover:bg-surface-2"}`}
+        style={banner ? { backgroundImage: `linear-gradient(to bottom, rgb(0 0 0 / 0.55), transparent 60%), url(${banner})` } : undefined}
+        data-space-banner={banner ? "image" : undefined}>
         <span className="truncate">{name}</span>
         {open ? <X size={16} /> : <ChevronDown size={16} />}
       </button>
       {open && (
-        <div className="glass-card absolute inset-x-2 top-14 z-30 space-y-0.5 rounded-xl p-1.5" onClick={() => setOpen(false)}>
+        <div className="glass-card absolute inset-x-2 top-full z-30 mt-1 space-y-0.5 rounded-xl p-1.5" onClick={() => setOpen(false)}>
           <button onClick={onInvite} className={`${item} text-primary`}>Davet et <UserPlus size={16} /></button>
           {canSettings && <button onClick={onSettings} className={item}>Evren ayarları <Settings size={16} /></button>}
           {canChannels && <button onClick={onChannel} className={item}>Kanal oluştur <Plus size={16} /></button>}
@@ -241,8 +246,10 @@ function ChannelGroup({ title, channels, spaceId, activeId, connectedId, canMana
                 href={`/e/${spaceId}/${c.id}`} data-channel={c.name}
                 // Ses kanalına tıklamak doğrudan katılır (Discord'daki gibi)
                 onClick={() => { if (c.kind !== "text" && c.id !== connectedId) onJoinVoice?.(c); }}
-                className={`group flex items-center gap-2 rounded-lg px-2 py-1.5 text-[15px] transition ${active ? "bg-surface-3 text-text" : "text-muted hover:bg-surface-2 hover:text-text"}`}
+                data-unread={c.unread && !active ? "true" : undefined}
+                className={`group relative flex items-center gap-2 rounded-lg px-2 py-1.5 text-[15px] transition ${active ? "bg-surface-3 text-text" : c.unread ? "font-semibold text-text hover:bg-surface-2" : "text-muted hover:bg-surface-2 hover:text-text"}`}
               >
+                {c.unread && !active && <span className="absolute -left-2 h-2 w-1 rounded-r-full bg-text" aria-label="Okunmamış mesaj var" />}
                 <span className={c.id === connectedId ? "text-success" : ""}>{icon(c.kind)}</span>
                 <span className="min-w-0 flex-1 truncate">{c.name}</span>
                 {canManage && (
@@ -264,7 +271,7 @@ function ChannelGroup({ title, channels, spaceId, activeId, connectedId, canMana
                     <li key={p.id} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted" data-occupant={p.name}>
                       <Avatar name={p.name} seed={p.seed} size={22} />
                       <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                      {p.screen && <MonitorUp size={13} className="text-primary" aria-label="Ekran paylaşıyor" />}
+                      {p.screen && <span className="rounded bg-danger px-1 text-[9px] font-bold tracking-wider text-white" aria-label="Yayında">CANLI</span>}
                       {p.cam && <Video size={13} aria-label="Kamerası açık" />}
                       {!p.mic && <MicOff size={13} className="text-danger" aria-label="Mikrofonu kapalı" />}
                     </li>

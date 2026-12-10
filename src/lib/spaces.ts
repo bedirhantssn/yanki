@@ -6,6 +6,8 @@ import { createRoom } from "./rooms";
 import { mediaMode } from "./p2p";
 import { TrackSource } from "livekit-server-sdk";
 import { roomService } from "./livekit";
+import { deleteMedia } from "./media";
+import { unreadRooms, unreadSpaces } from "./messages";
 import { listRoles, memberRoles, permsOf } from "./roles";
 import { has, PERM } from "./permissions";
 import { dmForRoom, touchPresence } from "./friends";
@@ -80,6 +82,8 @@ export async function leaveSpace(spaceId: string, userId: string) {
 }
 
 export async function deleteSpace(spaceId: string) {
+  await deleteMedia(`icon-s-${spaceId}`);
+  await deleteMedia(`banner-s-${spaceId}`);
   await db.delete(room).where(eq(room.spaceId, spaceId)); // kanalların odaları ve mesajları
   await db.delete(space).where(eq(space.id, spaceId));
 }
@@ -91,14 +95,14 @@ export async function regenerateInvite(spaceId: string) {
 }
 
 export async function listMySpaces(userId: string) {
-  return db.select({ id: space.id, name: space.name, ownerId: space.ownerId })
+  return db.select({ id: space.id, name: space.name, ownerId: space.ownerId, iconImage: space.iconImage, bannerImage: space.bannerImage })
     .from(spaceMember).innerJoin(space, eq(space.id, spaceMember.spaceId))
     .where(eq(spaceMember.userId, userId))
     .orderBy(asc(spaceMember.joinedAt));
 }
 
 export async function listChannels(spaceId: string) {
-  return db.select({ id: channel.id, name: channel.name, kind: channel.kind, roomCode: room.code })
+  return db.select({ id: channel.id, name: channel.name, kind: channel.kind, roomCode: room.code, roomId: channel.roomId })
     .from(channel).innerJoin(room, eq(room.id, channel.roomId))
     .where(eq(channel.spaceId, spaceId))
     .orderBy(asc(channel.position), asc(channel.createdAt));
@@ -131,9 +135,13 @@ export async function spaceState(spaceId: string, meId: string) {
     permsOf(spaceId, meId),
   ]);
   const now = Date.now();
+  // Okunmamış yazı kanalları (katılmadan önceki mesajlar sayılmaz) ve okunmamışı olan Evrenler
+  const [member] = await db.select({ joinedAt: spaceMember.joinedAt }).from(spaceMember).where(and(eq(spaceMember.spaceId, spaceId), eq(spaceMember.userId, meId))).limit(1);
+  const unread = await unreadRooms(meId, channels.filter((c) => c.kind === "text").map((c) => c.roomId), member?.joinedAt ?? new Date());
   const voice = await voiceOccupants(spaceId, channels.filter((c) => c.kind !== "text").map((c) => c.roomCode));
   return {
-    channels,
+    channels: channels.map(({ roomId, ...c }) => ({ ...c, unread: unread.has(roomId) })),
+    unreadSpaces: await unreadSpaces(meId),
     members: members.map((m) => {
       const me = m.id === meId;
       // Görünmez: başkalarına çevrimdışı. Kendine gerçek durumunu gösteririz.

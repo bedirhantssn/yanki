@@ -16,6 +16,7 @@ export const user = pgTable("user", {
   customStatus: text("custom_status"),          // "Kod yazıyorum 🚀" gibi
   bio: text("bio"),                             // profil kartındaki "Hakkımda"
   bannerColor: text("banner_color"),            // profil afişinin rengi (#rrggbb)
+  bannerImage: text("banner_image"),            // profil afişi resmi (/api/media/…)
   tag: text("tag"),
   lastSeenAt: timestamp("last_seen_at"),        // çevrimiçi göstergesi (uygulama açıkken birkaç saniyede bir)                             // adın yanındaki etiket ("FQAN" gibi, 2–6 karakter)
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -84,7 +85,11 @@ export const roomMessage = pgTable("room_message", {
   authorIdentity: text("author_identity").notNull(), // yazanın hesap kimliği
   content: text("content").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (t) => [index("room_message_room_time_idx").on(t.roomId, t.createdAt)]);
+  // Değişiklik zamanı (yeni, düzenleme, tepki, silme): açık sohbetler "şundan beri değişenler"i çeker
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  editedAt: timestamp("edited_at"),
+  deleted: boolean("deleted").notNull().default(false), // silinen mesaj iz olarak kalır ki herkesten kalksın
+}, (t) => [index("room_message_room_time_idx").on(t.roomId, t.createdAt), index("room_message_room_upd_idx").on(t.roomId, t.updatedAt)]);
 
 // ── Sunucusuz görüşme (LiveKit yokken): tarayıcılar birbirine doğrudan (WebRTC) bağlanır.
 // Bağlantı kurmak için gereken kısa mesajlar (teklif/cevap/ağ adayı) bu tablolardan geçer.
@@ -140,6 +145,8 @@ export const space = pgTable("space", {
   name: text("name").notNull(),
   ownerId: text("owner_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   inviteCode: text("invite_code").notNull().unique(),
+  iconImage: text("icon_image"),     // Evren logosu (/api/media/…); yoksa gezegen + baş harfler
+  bannerImage: text("banner_image"), // Evren afişi (kanal listesinin üstünde)
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -210,3 +217,27 @@ export const memberRole = pgTable("member_role", {
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   roleId: text("role_id").notNull().references(() => role.id, { onDelete: "cascade" }),
 }, (t) => [primaryKey({ columns: [t.userId, t.roleId] }), index("member_role_space_idx").on(t.spaceId)]);
+
+// Afişler ve Evren logoları. Tarayıcıda küçültülüp gönderilir; adres sürümlüdür: /api/media/<anahtar>?v=<zaman>.
+// Anahtar: "banner-u-<kullanıcı>", "icon-s-<evren>", "banner-s-<evren>".
+export const media = pgTable("media", {
+  key: text("key").primaryKey(),
+  mime: text("mime").notNull(),
+  data: text("data").notNull(), // base64
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// ── Tepkiler ve okunma ─────────────────────────────────────────────────────────
+
+export const reaction = pgTable("reaction", {
+  messageId: text("message_id").notNull().references(() => roomMessage.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  emoji: text("emoji").notNull(),
+}, (t) => [primaryKey({ columns: [t.messageId, t.userId, t.emoji] })]);
+
+/** Kullanıcının bir yazı kanalını / DM'i en son ne zaman okuduğu (okunmamış işaretleri için). */
+export const readState = pgTable("read_state", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
+  lastReadAt: timestamp("last_read_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.roomId] })]);

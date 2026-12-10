@@ -78,6 +78,20 @@
       "when": 1796928174561,
       "tag": "0010_son_gorulme",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796928807784,
+      "tag": "0011_medya",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796929082123,
+      "tag": "0012_mesaj_tepki_okunma",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,9 @@ import { Check, Loader2, Plus, Shield, Trash2, UserX, X } from "lucide-react";
 import { Avatar } from "../avatar";
 import { Name } from "../name";
 import { Portal } from "../portal";
+import { useRouter } from "next/navigation";
+import { SpaceIcon } from "../app/space-icon";
+import { ImagePick } from "../settings/settings-modal";
 import { has, PERM, PERM_INFO } from "@/lib/permissions";
 import type { RoleItem, SpaceState, SpaceSummary } from "./space-app";
 
@@ -64,20 +67,47 @@ async function call(url: string, method: string, body?: unknown) {
 }
 
 function General({ space, onChanged }: { space: SpaceSummary; onChanged: () => Promise<void> | void }) {
+  const router = useRouter();
   const [name, setName] = useState(space.name);
   const [msg, setMsg] = useState<string | null>(null);
+  const [icon, setIcon] = useState(space.iconImage ?? null);
+  const [banner, setBanner] = useState(space.bannerImage ?? null);
+  const img = (tur: "logo" | "afis") => `/api/spaces/${space.id}/image?tur=${tur}`;
+  const remove = async (tur: "logo" | "afis") => {
+    const r = await fetch(img(tur), { method: "DELETE" });
+    if (r.ok) { if (tur === "logo") setIcon(null); else setBanner(null); router.refresh(); }
+  };
   return (
-    <form className="max-w-lg space-y-5" onSubmit={async (e) => {
+    <div className="max-w-lg space-y-8">
+    <div className="space-y-5">
+      <H>Genel</H>
+      <div>
+        <Label>Evren logosu</Label>
+        <div className="flex items-center gap-4">
+          <SpaceIcon id={space.id} name={name} icon={icon} size={80} className="overflow-hidden rounded-3xl" />
+          <ImagePick label="Logo yükle" url={img("logo")} w={256} h={256} current={icon}
+            onDone={(u) => { setIcon(u); router.refresh(); }} onRemove={() => remove("logo")} />
+        </div>
+      </div>
+      <div>
+        <Label>Evren afişi</Label>
+        <div className="mb-3 h-28 overflow-hidden rounded-2xl border border-border bg-cover bg-center brand-gradient" style={banner ? { backgroundImage: `url(${banner})` } : undefined} data-space-banner-preview />
+        <ImagePick label="Afiş yükle" url={img("afis")} w={960} h={400} current={banner}
+          onDone={(u) => { setBanner(u); router.refresh(); }} onRemove={() => remove("afis")} />
+        <p className="mt-1 text-xs text-muted">Kanal listesinin üstünde, Evren adının arkasında görünür.</p>
+      </div>
+    </div>
+    <form className="space-y-5" onSubmit={async (e) => {
       e.preventDefault();
       const err = await call(`/api/spaces/${space.id}`, "PATCH", { name });
       setMsg(err ?? "Kaydedildi");
-      if (!err) { await onChanged(); window.location.reload(); }
+      if (!err) { await onChanged(); router.refresh(); }
     }}>
-      <H>Genel</H>
       <label className="block"><Label>Evren adı</Label><input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} required className={inputCls} /></label>
       {msg && <p className="text-sm text-muted">{msg}</p>}
-      <button className="rounded-full brand-gradient px-6 py-2.5 text-sm font-semibold text-white">Kaydet</button>
+      <button className="rounded-full brand-gradient px-6 py-2.5 text-sm font-semibold text-white">Adı kaydet</button>
     </form>
+    </div>
   );
 }
 

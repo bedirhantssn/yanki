@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { Compass, Plus } from "lucide-react";
 import { LogoMark } from "../logo";
-import { planetStyle } from "@/lib/planet";
+import { SpaceIcon } from "./space-icon";
 
-export type SpaceSummary = { id: string; name: string; ownerId: string };
+export type SpaceSummary = { id: string; name: string; ownerId: string; iconImage?: string | null; bannerImage?: string | null };
 
 /** En soldaki şerit: ana ekran (arkadaşlar ve DM'ler), Evrenler, Evren oluştur, davetle katıl. */
-export function Rail({ spaces, activeId, onCreate, onJoin }: { spaces: SpaceSummary[]; activeId: string | null; onCreate: () => void; onJoin: () => void }) {
+export function Rail({ spaces, activeId, unread = [], onCreate, onJoin }: { spaces: SpaceSummary[]; activeId: string | null; unread?: string[]; onCreate: () => void; onJoin: () => void }) {
   return (
     <div className="flex w-[72px] flex-col items-center gap-2 overflow-y-auto bg-black/30 py-3" aria-label="Evrenler">
       <Link href="/me" title="Arkadaşlar ve mesajlar" aria-label="Arkadaşlar ve mesajlar" aria-current={activeId === null ? "page" : undefined} className="group relative flex items-center">
@@ -20,13 +20,9 @@ export function Rail({ spaces, activeId, onCreate, onJoin }: { spaces: SpaceSumm
         const active = s.id === activeId;
         return (
           <Link key={s.id} href={`/e/${s.id}`} title={s.name} aria-label={s.name} aria-current={active ? "page" : undefined} className="group relative flex items-center">
-            <span className={`absolute -left-3 w-1 rounded-r-full bg-text transition-all ${active ? "h-9" : "h-0 group-hover:h-4"}`} />
-            <span
-              className={`flex h-12 w-12 items-center justify-center font-bold text-white transition-all ${active ? "rounded-2xl" : "rounded-[24px] group-hover:rounded-2xl"}`}
-              style={planetStyle(s.id)}
-            >
-              {s.name.trim().slice(0, 2).toLocaleUpperCase("tr")}
-            </span>
+            <span className={`absolute -left-3 w-1 rounded-r-full bg-text transition-all ${active ? "h-9" : unread.includes(s.id) ? "h-2" : "h-0 group-hover:h-4"}`} data-unread={unread.includes(s.id) && !active ? "true" : undefined} />
+            <SpaceIcon id={s.id} name={s.name} icon={s.iconImage} size={48}
+              className={`overflow-hidden transition-all ${active ? "rounded-2xl" : "rounded-[24px] group-hover:rounded-2xl"}`} />
           </Link>
         );
       })}

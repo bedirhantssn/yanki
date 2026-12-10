@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import { Logo } from "@/components/logo";
 import { Splash } from "@/components/splash";
 import { JoinSpaceButton } from "@/components/space/join-button";
-import { planetStyle } from "@/lib/planet";
+import { SpaceIcon } from "@/components/app/space-icon";
 import { getSession } from "@/lib/session";
 import { getMembership, getSpaceByInvite } from "@/lib/spaces";
 
@@ -35,9 +35,7 @@ async function Invite({ params }: { params: PageProps<"/davet/[code]">["params"]
         <div className="mb-6 flex justify-center"><Logo /></div>
         {space ? (
           <>
-            <span className="mx-auto flex h-24 w-24 items-center justify-center rounded-full text-3xl font-bold text-white shadow-[0_0_70px_rgb(155_92_255/0.45)]" style={planetStyle(space.id)}>
-              {space.name.trim().slice(0, 2).toLocaleUpperCase("tr")}
-            </span>
+            <SpaceIcon id={space.id} name={space.name} icon={space.iconImage} size={96} className="mx-auto overflow-hidden rounded-full shadow-[0_0_70px_rgb(155_92_255/0.45)]" />
             <p className="mt-5 text-sm text-muted">Bir Evren&apos;e davet edildin</p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight">{space.name}</h1>
             <p className="mt-2 flex items-center justify-center gap-1.5 text-sm text-muted">

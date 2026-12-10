@@ -4,6 +4,7 @@ import { and, desc, eq, ilike, inArray, isNull, lt, or, gt } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { createRoom } from "./rooms";
 import { mediaMode } from "./p2p";
+import { unreadRooms } from "./messages";
 
 const { friendship, user, dm, room, roomPeer, spaceMember } = schema;
 
@@ -49,11 +50,14 @@ export async function touchPresence(me: string) {
     .where(and(eq(user.id, me), or(isNull(user.lastSeenAt), lt(user.lastSeenAt, new Date(Date.now() - 20_000)))));
 }
 
-/** Kullanıcı adıyla arkadaşlık isteği. Karşı taraf zaten istek gönderdiyse doğrudan arkadaş olunur. */
-export async function sendRequest(me: string, username: string): Promise<{ ok: true; accepted: boolean } | { error: string }> {
+/**
+ * Arkadaşlık isteği: kullanıcı adıyla ya da (profil kartından) kimlikle.
+ * Karşı taraf zaten istek gönderdiyse doğrudan arkadaş olunur.
+ */
+export async function sendRequest(me: string, username: string, userId?: string): Promise<{ ok: true; accepted: boolean } | { error: string }> {
   const name = username.trim().replace(/^@/, "");
-  if (!/^[A-Za-z0-9_.]{3,32}$/.test(name)) return { error: "Geçerli bir kullanıcı adı yaz" };
-  const [target] = await db.select({ id: user.id }).from(user).where(ilike(user.username, name)).limit(1);
+  if (!userId && !/^[A-Za-z0-9_.]{3,32}$/.test(name)) return { error: "Geçerli bir kullanıcı adı yaz" };
+  const [target] = await db.select({ id: user.id }).from(user).where(userId ? eq(user.id, userId) : ilike(user.username, name)).limit(1);
   if (!target) return { error: "Bu kullanıcı adıyla kimse bulunamadı. Büyük/küçük harfi ve yazımı kontrol et." };
   if (target.id === me) return { error: "Kendini arkadaş olarak ekleyemezsin 🙂" };
   const [existing] = await db.select().from(friendship).where(or(
@@ -124,14 +128,15 @@ export async function getDm(me: string, id: string) {
 }
 
 export async function listDms(me: string) {
-  const rows = await db.select({ id: dm.id, userA: dm.userA, userB: dm.userB, last: dm.lastMessageAt }).from(dm)
+  const rows = await db.select({ id: dm.id, userA: dm.userA, userB: dm.userB, last: dm.lastMessageAt, roomId: dm.roomId }).from(dm)
     .where(or(eq(dm.userA, me), eq(dm.userB, me))).orderBy(desc(dm.lastMessageAt)).limit(50);
   const ids = rows.map((r) => (r.userA === me ? r.userB : r.userA));
   const users = ids.length ? await db.select(userCols).from(user).where(inArray(user.id, ids)) : [];
   const byId = new Map(users.map((u) => [u.id, u]));
+  const unread = await unreadRooms(me, rows.map((r) => r.roomId), new Date(0));
   return rows.flatMap((r) => {
     const u = byId.get(r.userA === me ? r.userB : r.userA);
-    return u ? [{ id: r.id, user: { id: u.id, name: u.name, image: u.image, tag: u.tag } }] : [];
+    return u ? [{ id: r.id, unread: unread.has(r.roomId), user: { id: u.id, name: u.name, image: u.image, tag: u.tag } }] : [];
   });
 }
 
@@ -160,4 +165,16 @@ export async function incomingCalls(me: string) {
   const seen = new Set<string>();
   return rows.filter((r) => r.identity !== me && !inRoom.has(r.dmId) && !seen.has(r.dmId) && seen.add(r.dmId))
     .map((r) => ({ dmId: r.dmId, userId: r.identity, name: r.name }));
+}
+
+/** İki kişi arasındaki ilişki (profil kartındaki düğme için). */
+export async function relation(me: string, other: string): Promise<"self" | "friend" | "incoming" | "outgoing" | "none"> {
+  if (me === other) return "self";
+  const [r] = await db.select().from(friendship).where(or(
+    and(eq(friendship.requesterId, me), eq(friendship.addresseeId, other)),
+    and(eq(friendship.requesterId, other), eq(friendship.addresseeId, me)),
+  )).limit(1);
+  if (!r) return "none";
+  if (r.status === "accepted") return "friend";
+  return r.requesterId === me ? "outgoing" : "incoming";
 }
