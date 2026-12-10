@@ -1,4 +1,6 @@
 import "server-only";
+import { isTextKind } from "./channel-kinds";
+import { upcomingEvents } from "./events";
 import { listEmojis, listStickers } from "./space-assets";
 import { randomInt, randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, gt, inArray, lt } from "drizzle-orm";
@@ -26,7 +28,7 @@ const newInvite = () => Array.from({ length: 8 }, () => INVITE_CHARS[randomInt(I
 /** Kanal adı: yazı kanallarında Discord'daki gibi küçük harf ve tire; ses kanallarında serbest. */
 export function cleanChannelName(name: string, kind: ChannelKind) {
   const n = name.replace(/\s+/g, " ").trim().slice(0, 40);
-  if (kind !== "text") return n;
+  if (!isTextKind(kind)) return n;
   return n.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 32);
 }
 
@@ -84,6 +86,31 @@ export async function joinSpace(spaceId: string, userId: string) {
   await db.insert(spaceMember).values({ spaceId, userId }).onConflictDoNothing();
 }
 
+export async function isBanned(spaceId: string, userId: string) {
+  const [b] = await db.select({ u: schema.spaceBan.userId }).from(schema.spaceBan).where(and(eq(schema.spaceBan.spaceId, spaceId), eq(schema.spaceBan.userId, userId))).limit(1);
+  return !!b;
+}
+
+/** Davet kodu: önce süreli/sınırlı davetler, sonra Evren'in kalıcı bağlantısı. */
+export async function resolveInvite(code: string) {
+  if (!/^[A-Za-z0-9]{6,16}$/.test(code)) return null;
+  const [inv] = await db.select().from(schema.spaceInvite).where(eq(schema.spaceInvite.code, code)).limit(1);
+  if (inv) {
+    if ((inv.expiresAt && inv.expiresAt < new Date()) || (inv.maxUses && inv.uses >= inv.maxUses)) return null;
+    const s = await getSpaceByIdWithCount(inv.spaceId);
+    return s ? { ...s, invite: inv.code } : null;
+  }
+  const s = await getSpaceByInvite(code);
+  return s ? { ...s, invite: null } : null;
+}
+
+async function getSpaceByIdWithCount(id: string) {
+  const s = await getSpace(id);
+  if (!s) return null;
+  const [{ n }] = await db.select({ n: count() }).from(spaceMember).where(eq(spaceMember.spaceId, s.id));
+  return { ...s, memberCount: n };
+}
+
 export async function leaveSpace(spaceId: string, userId: string) {
   await db.delete(spaceMember).where(and(eq(spaceMember.spaceId, spaceId), eq(spaceMember.userId, userId)));
 }
@@ -109,14 +136,14 @@ export async function listMySpaces(userId: string) {
 }
 
 export async function listChannels(spaceId: string) {
-  return db.select({ id: channel.id, name: channel.name, kind: channel.kind, roomCode: room.code, roomId: channel.roomId, categoryId: channel.categoryId })
+  return db.select({ id: channel.id, name: channel.name, kind: channel.kind, roomCode: room.code, roomId: channel.roomId, categoryId: channel.categoryId, slowmode: channel.slowmode, topic: channel.topic })
     .from(channel).innerJoin(room, eq(room.id, channel.roomId))
     .where(eq(channel.spaceId, spaceId))
     .orderBy(asc(channel.position), asc(channel.createdAt));
 }
 
 export async function getChannel(spaceId: string, channelId: string) {
-  const [c] = await db.select({ id: channel.id, name: channel.name, kind: channel.kind, roomId: channel.roomId, roomCode: room.code, persistent: room.persistent })
+  const [c] = await db.select({ id: channel.id, name: channel.name, kind: channel.kind, roomId: channel.roomId, roomCode: room.code, persistent: room.persistent, slowmode: channel.slowmode })
     .from(channel).innerJoin(room, eq(room.id, channel.roomId))
     .where(and(eq(channel.id, channelId), eq(channel.spaceId, spaceId))).limit(1);
   return c ?? null;
@@ -133,7 +160,7 @@ export async function spaceState(spaceId: string, meId: string) {
   await touchPresence(meId);
   const [channels, members, roles, mroles, mine] = await Promise.all([
     listChannels(spaceId),
-    db.select({ id: user.id, name: user.name, image: user.image, tag: user.tag, deco: user.avatarDecoration, nameStyle: user.nameStyle, role: spaceMember.role, lastSeenAt: user.lastSeenAt, status: user.status, customStatus: user.customStatus })
+    db.select({ id: user.id, name: user.name, image: user.image, tag: user.tag, deco: user.avatarDecoration, nameStyle: user.nameStyle, role: spaceMember.role, lastSeenAt: user.lastSeenAt, status: user.status, customStatus: user.customStatus, nick: spaceMember.nick, timeoutUntil: spaceMember.timeoutUntil })
       .from(spaceMember).innerJoin(user, eq(user.id, spaceMember.userId))
       .where(eq(spaceMember.spaceId, spaceId))
       .orderBy(desc(user.lastSeenAt)).limit(500),
@@ -144,8 +171,8 @@ export async function spaceState(spaceId: string, meId: string) {
   const now = Date.now();
   // Okunmamış yazı kanalları (katılmadan önceki mesajlar sayılmaz) ve okunmamışı olan Evrenler
   const [member] = await db.select({ joinedAt: spaceMember.joinedAt }).from(spaceMember).where(and(eq(spaceMember.spaceId, spaceId), eq(spaceMember.userId, meId))).limit(1);
-  const unread = await unreadRooms(meId, channels.filter((c) => c.kind === "text").map((c) => c.roomId), member?.joinedAt ?? new Date());
-  const voice = await voiceOccupants(spaceId, channels.filter((c) => c.kind !== "text").map((c) => c.roomCode));
+  const unread = await unreadRooms(meId, channels.filter((c) => isTextKind(c.kind)).map((c) => c.roomId), member?.joinedAt ?? new Date());
+  const voice = await voiceOccupants(spaceId, channels.filter((c) => !isTextKind(c.kind)).map((c) => c.roomCode));
   return {
     channels: channels.map(({ roomId, ...c }) => ({ ...c, unread: unread.has(roomId) })),
     unreadSpaces: await unreadSpaces(meId),
@@ -155,10 +182,12 @@ export async function spaceState(spaceId: string, meId: string) {
       const online = me || (m.status !== "invisible" && !!m.lastSeenAt && now - m.lastSeenAt.getTime() < ONLINE_MS);
       type P = "online" | "idle" | "dnd" | "invisible" | "offline";
       const presence: P = !online ? "offline" : m.status === "invisible" ? (me ? "invisible" : "offline") : (m.status as P);
-      return { id: m.id, name: m.name, image: m.image, tag: m.tag, deco: m.deco, nameStyle: m.nameStyle, role: m.role, roleIds: mroles.get(m.id) ?? [], online: presence !== "offline", presence, customStatus: m.customStatus };
+      return { id: m.id, name: m.name, image: m.image, tag: m.tag, deco: m.deco, nameStyle: m.nameStyle, role: m.role, roleIds: mroles.get(m.id) ?? [], online: presence !== "offline", presence, customStatus: m.customStatus,
+        nick: m.nick, timeoutUntil: m.timeoutUntil && m.timeoutUntil.getTime() > now ? m.timeoutUntil.getTime() : null };
     }),
     voice, // oda kodu → içerideki kişiler
     emojis: await listEmojis(spaceId),
+    events: await upcomingEvents(spaceId, meId),
     stickers: await listStickers(spaceId),
     categories: await db.select({ id: schema.category.id, name: schema.category.name, position: schema.category.position })
       .from(schema.category).where(eq(schema.category.spaceId, spaceId)).orderBy(asc(schema.category.position)),

@@ -172,9 +172,62 @@ export const spaceMember = pgTable("space_member", {
   role: text("role").notNull().default("member"), // owner | member
   joinedAt: timestamp("joined_at").notNull().defaultNow(),
   lastSeenAt: timestamp("last_seen_at").notNull().defaultNow(), // çevrimiçi göstergesi
+  nick: text("nick"),                           // bu Evren'deki takma ad
+  timeoutUntil: timestamp("timeout_until"),     // zaman aşımı: bu zamana kadar yazamaz, tepki veremez
 }, (t) => [primaryKey({ columns: [t.spaceId, t.userId] }), index("space_member_user_idx").on(t.userId)]);
 
-export const channelKind = pgEnum("channel_kind", ["text", "voice", "stage"]);
+/** Evren'den yasaklananlar: davetle geri giremez. */
+export const spaceBan = pgTable("space_ban", {
+  spaceId: text("space_id").notNull().references(() => space.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  reason: text("reason"),
+  bannedBy: text("banned_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.spaceId, t.userId] })]);
+
+/** Süreli / sınırlı davet bağlantıları (Evren'in kalıcı bağlantısı space.inviteCode). */
+export const spaceInvite = pgTable("space_invite", {
+  code: text("code").primaryKey(),
+  spaceId: text("space_id").notNull().references(() => space.id, { onDelete: "cascade" }),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  expiresAt: timestamp("expires_at"),
+  maxUses: integer("max_uses"),
+  uses: integer("uses").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("space_invite_space_idx").on(t.spaceId)]);
+
+/** Denetim kaydı: kim, ne zaman, ne yaptı. */
+export const auditLog = pgTable("audit_log", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  spaceId: text("space_id").notNull().references(() => space.id, { onDelete: "cascade" }),
+  actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+  action: text("action").notNull(),
+  targetId: text("target_id"),
+  targetName: text("target_name"),
+  detail: text("detail"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("audit_log_space_idx").on(t.spaceId, t.createdAt)]);
+
+/** Evren etkinlikleri. */
+export const spaceEvent = pgTable("space_event", {
+  id: text("id").primaryKey(),
+  spaceId: text("space_id").notNull().references(() => space.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  startAt: timestamp("start_at").notNull(),
+  endAt: timestamp("end_at"),
+  channelId: text("channel_id"),  // ses/sahne kanalında ise
+  location: text("location"),     // ya da serbest yer ("Discord dışı", adres, bağlantı)
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("space_event_space_idx").on(t.spaceId, t.startAt)]);
+
+export const eventInterest = pgTable("event_interest", {
+  eventId: text("event_id").notNull().references(() => spaceEvent.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.eventId, t.userId] })]);
+
+export const channelKind = pgEnum("channel_kind", ["text", "voice", "stage", "forum", "announcement"]);
 
 /** Kanal kategorisi ("Genel", "Oyun"…): kanalları başlıklar altında toplar. */
 export const category = pgTable("category", {
@@ -192,6 +245,8 @@ export const channel = pgTable("channel", {
   name: text("name").notNull(),
   kind: channelKind("kind").notNull(),
   position: integer("position").notNull().default(0),
+  slowmode: integer("slowmode").notNull().default(0), // saniye: üye bu aralıkla bir mesaj atabilir
+  topic: text("topic"),                               // kanal konusu (başlıkta görünür)
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("channel_space_idx").on(t.spaceId, t.position)]);
 

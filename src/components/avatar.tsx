@@ -20,7 +20,7 @@ export const initials = (name: string) =>
  * Kullanıcı kimliği → profil resmi, etiket ve rol rengi. Evren/ana ekran bildiği kişileri buraya koyar;
  * böylece mesajlar, ses kanalı listesi ve görüşme kutucukları bunları ayrıca sormadan gösterir.
  */
-export type PersonMeta = { image?: string | null; tag?: string | null; color?: string | null; deco?: string | null; nameStyle?: string | null };
+export type PersonMeta = { image?: string | null; tag?: string | null; color?: string | null; deco?: string | null; nameStyle?: string | null; nick?: string | null };
 export const PeopleMeta = createContext<Map<string, PersonMeta>>(new Map());
 
 /** Avatar; kişinin avatar çerçevesi varsa (deco ya da PeopleMeta) etrafına çizilir. deco={null} çerçeveyi kapatır. */

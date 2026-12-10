@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { audit } from "@/lib/audit";
 import { requireMember } from "@/lib/space-access";
 import { deleteRole, getRole, updateRole } from "@/lib/roles";
 import { PERM } from "@/lib/permissions";
@@ -22,6 +23,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/spaces/[id]/ro
   const r = parseRole({ ...l.role, ...(await readJson<RoleInput>(req)) }, l.a.perms, l.a.isOwner);
   if (typeof r === "string") return NextResponse.json({ error: r }, { status: 400 });
   await updateRole(l.role.id, r);
+  await audit(l.a.space.id, l.a.session.user.id, "role_update", { id: l.role.id, name: r.name ?? l.role.name });
   return NextResponse.json({ ok: true });
 }
 
@@ -29,5 +31,6 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/spaces/[id]/
   const l = await load(ctx);
   if (l.error) return l.error;
   await deleteRole(l.role.id);
+  await audit(l.a.space.id, l.a.session.user.id, "role_delete", { id: l.role.id, name: l.role.name });
   return NextResponse.json({ ok: true });
 }

@@ -8,10 +8,11 @@ import { Portal } from "../portal";
 import { useRouter } from "next/navigation";
 import { SpaceIcon } from "../app/space-icon";
 import { ImagePick } from "../settings/settings-modal";
+import { AuditTab, BansTab, InvitesTab } from "./moderation";
 import { has, PERM, PERM_INFO } from "@/lib/permissions";
 import type { RoleItem, SpaceState, SpaceSummary } from "./space-app";
 
-type Tab = "general" | "roles" | "members" | "emoji" | "stickers";
+type Tab = "general" | "roles" | "members" | "emoji" | "stickers" | "invites" | "bans" | "audit";
 const COLORS = ["#4c8dff", "#9b5cff", "#e45cff", "#22b8d6", "#2bc48a", "#ffb547", "#ff7a59", "#ff5a7a", "#9aa1c7"];
 
 /** Evren ayarları: Genel (ad), Roller (oluştur/düzenle/yetkiler), Üyeler (rol ver, at). Yetkiye göre bölümler. */
@@ -25,6 +26,9 @@ export function SpaceSettings({ space, state, meId, onClose, onChanged }: {
     { id: "members", label: "Üyeler", show: can(PERM.MANAGE_ROLES) || can(PERM.KICK_MEMBERS) },
     { id: "emoji", label: "Emoji", show: can(PERM.MANAGE_SPACE) },
     { id: "stickers", label: "Çıkartmalar", show: can(PERM.MANAGE_SPACE) },
+    { id: "invites", label: "Davetler", show: can(PERM.MANAGE_SPACE) },
+    { id: "bans", label: "Yasaklar", show: can(PERM.BAN_MEMBERS) },
+    { id: "audit", label: "Denetim kaydı", show: can(PERM.VIEW_AUDIT_LOG) },
   ];
   const [tab, setTab] = useState<Tab>(tabs.find((t) => t.show)?.id ?? "members");
   useEffect(() => {
@@ -53,6 +57,9 @@ export function SpaceSettings({ space, state, meId, onClose, onChanged }: {
             {tab === "members" && <Members space={space} state={state} meId={meId} onChanged={onChanged} />}
             {tab === "emoji" && <Assets kind="emoji" space={space} items={state.emojis.map((e) => ({ id: e.id, name: e.name, url: `/api/media/emoji-${e.id}` }))} onChanged={onChanged} />}
             {tab === "stickers" && <Assets kind="sticker" space={space} items={state.stickers} onChanged={onChanged} />}
+            {tab === "invites" && <InvitesTab spaceId={space.id} />}
+            {tab === "bans" && <BansTab spaceId={space.id} />}
+            {tab === "audit" && <AuditTab spaceId={space.id} />}
           </section>
         </div>
       </div>

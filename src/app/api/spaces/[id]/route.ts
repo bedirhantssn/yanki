@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { audit } from "@/lib/audit";
 import { requireMember } from "@/lib/space-access";
 import { deleteSpace } from "@/lib/spaces";
 import { PERM } from "@/lib/permissions";
@@ -22,5 +23,6 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/spaces/[id]">)
   const clean = typeof name === "string" ? name.replace(/\s+/g, " ").trim().slice(0, 50) : "";
   if (!clean) return NextResponse.json({ error: "Evren adı gerekli" }, { status: 400 });
   await db.update(schema.space).set({ name: clean }).where(eq(schema.space.id, a.space.id));
+  await audit(a.space.id, a.session.user.id, "space_update", { id: a.space.id, name: clean });
   return NextResponse.json({ ok: true });
 }

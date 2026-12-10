@@ -20,7 +20,7 @@ export function Name({ id, name, tag, color, nameStyle, className = "" }: { id?:
   const ns = nameStyle === undefined ? meta?.nameStyle : nameStyle;
   return (
     <span className={`inline-flex min-w-0 items-center ${className}`}>
-      <span className={`truncate ${ns ? `ns ns-${ns}` : ""}`} style={c && !ns ? { color: c } : undefined} data-name-style={ns ?? undefined}>{name}</span>
+      <span className={`truncate ${ns ? `ns ns-${ns}` : ""}`} style={c && !ns ? { color: c } : undefined} data-name-style={ns ?? undefined} title={meta?.nick ? name : undefined}>{meta?.nick || name}</span>
       <TagBadge tag={tag ?? meta?.tag} />
     </span>
   );

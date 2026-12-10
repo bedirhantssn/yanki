@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { audit } from "@/lib/audit";
 import { requireMember } from "@/lib/space-access";
 import { getMembership } from "@/lib/spaces";
 import { listRoles, memberRoles, setMemberRoles } from "@/lib/roles";
@@ -23,5 +24,6 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/spaces/[id]/memb
     return NextResponse.json({ error: "Kendi rolünden yüksek ya da eşit bir rolü veremez/alamazsın" }, { status: 403 });
   }
   await setMemberRoles(a.space.id, uid, wanted);
+  await audit(a.space.id, a.session.user.id, "member_roles", { id: uid }, `${wanted.length} rol`);
   return NextResponse.json({ ok: true });
 }

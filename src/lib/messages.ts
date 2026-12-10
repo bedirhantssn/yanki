@@ -120,10 +120,12 @@ export async function messageAccess(id: string, me: string) {
     const p = await permsOf(c.spaceId, me);
     const member = p.owner || (await db.select().from(schema.spaceMember).where(and(eq(schema.spaceMember.spaceId, c.spaceId), eq(schema.spaceMember.userId, me))).limit(1)).length > 0;
     if (!member) return null;
-    return { msg, mine, canDelete: mine || has(p.perms, PERM.MANAGE_MESSAGES), canPin: has(p.perms, PERM.MANAGE_MESSAGES) };
+    const [mm] = await db.select({ t: schema.spaceMember.timeoutUntil }).from(schema.spaceMember).where(and(eq(schema.spaceMember.spaceId, c.spaceId), eq(schema.spaceMember.userId, me))).limit(1);
+    const timedOut = !!mm?.t && mm.t > new Date();
+    return { msg, mine, canDelete: mine || has(p.perms, PERM.MANAGE_MESSAGES), canPin: has(p.perms, PERM.MANAGE_MESSAGES), timedOut, spaceId: c.spaceId };
   }
   const [d] = await db.select().from(dm).where(eq(dm.roomId, msg.roomId)).limit(1);
-  if (d && (d.userA === me || d.userB === me)) return { msg, mine, canDelete: mine, canPin: true };
+  if (d && (d.userA === me || d.userB === me)) return { msg, mine, canDelete: mine, canPin: true, timedOut: false, spaceId: null };
   return null;
 }
 
@@ -236,7 +238,7 @@ export async function messagesGet(roomId: string, me: string, url: string) {
 }
 
 /** Mesaj uçlarının ortak POST'u: { typing: true } ya da { text, replyTo }. */
-export async function messagesPost(roomId: string, u: { id: string; name: string }, body: { text?: unknown; replyTo?: unknown; typing?: unknown; attachments?: unknown; thread?: unknown }) {
+export async function messagesPost(roomId: string, u: { id: string; name: string }, body: { text?: unknown; replyTo?: unknown; typing?: unknown; attachments?: unknown; thread?: unknown }, opt?: { title?: string }) {
   if (body.typing) { await setTyping(roomId, u); return { ok: true as const, typing: true as const }; }
   const t = typeof body.text === "string" ? body.text.trim().slice(0, 2000) : "";
   const att = cleanAttachments(body.attachments);
@@ -249,7 +251,9 @@ export async function messagesPost(roomId: string, u: { id: string; name: string
     if (!p || p.threadId || p.deleted) return { error: "Konu bulunamadı", status: 404 } as const;
     thread = p.id;
   }
-  return { ok: true as const, message: await postMessage(roomId, u, t, typeof body.replyTo === "string" ? body.replyTo : null, att, thread) };
+  const message = await postMessage(roomId, u, t, typeof body.replyTo === "string" ? body.replyTo : null, att, thread);
+  if (opt?.title) { await setThreadName(message.id, opt.title.trim().slice(0, 100)); message.thread = { name: opt.title.trim().slice(0, 100), count: 0, last: null }; }
+  return { ok: true as const, message };
 }
 
 /** Konu adı: verilmezse mesajın başı. */

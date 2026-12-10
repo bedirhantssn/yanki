@@ -2,7 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AtSign, Check, Clock, MessageSquare, UserMinus, UserPlus, UserRound, UserX } from "lucide-react";
+import { AtSign, Check, Clock, Gavel, MessageSquare, PenLine, Timer, UserMinus, UserPlus, UserRound, UserX } from "lucide-react";
+import { BanDialog, NickDialog, TimeoutDialog } from "./space/moderation";
 import { Portal } from "./portal";
 import { ProfileModal } from "./profile-card";
 
@@ -21,12 +22,17 @@ type MenuState = { x: number; y: number; id: string; name: string; rel: Rel | nu
  */
 export function UserMenuProvider({ children, meId, space }: {
   children: React.ReactNode; meId: string;
-  space?: { id: string; ownerId: string; canKick: boolean; onKicked: () => void };
+  space?: {
+    id: string; ownerId: string; canKick: boolean; onKicked: () => void;
+    canBan?: boolean; canTimeout?: boolean; canNick?: boolean;
+    info?: (userId: string) => { nick: string | null; timeoutUntil: number | null; member: boolean } | undefined;
+  };
 }) {
   const router = useRouter();
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [profile, setProfile] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [mod, setMod] = useState<{ kind: "nick" | "timeout" | "ban"; id: string; name: string } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
   const open = useCallback<Open>((e, userId, name) => {
@@ -69,6 +75,9 @@ export function UserMenuProvider({ children, meId, space }: {
           <div ref={ref} role="menu" aria-label={`${m.name} menüsü`} className="glass-card fixed z-[95] w-56 rounded-xl p-1.5" style={{ left: m.x, top: m.y }}>
             <div className="truncate px-3 pb-1.5 pt-1 text-xs font-semibold text-muted">{m.name}</div>
             <button role="menuitem" className={item} onClick={() => { setProfile(m.id); setMenu(null); }}><UserRound size={16} /> Profil</button>
+            {m.rel === "self" && space && (
+              <button role="menuitem" className={item} onClick={() => { setMod({ kind: "nick", id: m.id, name: m.name }); setMenu(null); }}><PenLine size={16} /> Takma adı değiştir</button>
+            )}
             {m.rel !== "self" && (
               <>
                 <button role="menuitem" className={item} onClick={async () => {
@@ -103,15 +112,26 @@ export function UserMenuProvider({ children, meId, space }: {
                     <AtSign size={16} /> Kullanıcı adını kopyala
                   </button>
                 )}
-                {space?.canKick && m.id !== space.ownerId && (
+                {space && space.info?.(m.id)?.member && space.canNick && (
+                  <button role="menuitem" className={item} onClick={() => { setMod({ kind: "nick", id: m.id, name: m.name }); setMenu(null); }}><PenLine size={16} /> Takma adı değiştir</button>
+                )}
+                {space && m.id !== space.ownerId && (space.canKick || space.canBan || space.canTimeout) && (
                   <>
                     <div className="my-1 h-px bg-border" />
-                    <button role="menuitem" className={`${item} text-danger`} onClick={async () => {
+                    {space.canTimeout && space.info?.(m.id)?.member && (
+                      <button role="menuitem" className={`${item} text-danger`} onClick={() => { setMod({ kind: "timeout", id: m.id, name: m.name }); setMenu(null); }}>
+                        <Timer size={16} /> {space.info?.(m.id)?.timeoutUntil ? "Zaman aşımını düzenle" : "Zaman aşımı"}
+                      </button>
+                    )}
+                    {space.canKick && space.info?.(m.id)?.member !== false && <button role="menuitem" className={`${item} text-danger`} onClick={async () => {
                       if (!confirm(`${m.name} Evren'den atılsın mı?`)) return;
                       const r = await post(`/api/spaces/${space.id}/members/${m.id}`, "DELETE");
                       setMenu(null);
                       if (r.ok) space.onKicked(); else setNote(r.d.error ?? "Atılamadı");
-                    }}><UserX size={16} /> Evren&apos;den at</button>
+                    }}><UserX size={16} /> Evren&apos;den at</button>}
+                    {space.canBan && (
+                      <button role="menuitem" className={`${item} text-danger`} onClick={() => { setMod({ kind: "ban", id: m.id, name: m.name }); setMenu(null); }}><Gavel size={16} /> Yasakla</button>
+                    )}
                   </>
                 )}
               </>
@@ -125,6 +145,9 @@ export function UserMenuProvider({ children, meId, space }: {
         </Portal>
       )}
       {profile && <ProfileModal userId={profile} onClose={() => setProfile(null)} />}
+      {mod && space && mod.kind === "nick" && <NickDialog spaceId={space.id} userId={mod.id} name={mod.name} current={space.info?.(mod.id)?.nick ?? null} self={mod.id === meId} onClose={() => setMod(null)} onDone={space.onKicked} />}
+      {mod && space && mod.kind === "timeout" && <TimeoutDialog spaceId={space.id} userId={mod.id} name={mod.name} until={space.info?.(mod.id)?.timeoutUntil ?? null} onClose={() => setMod(null)} onDone={space.onKicked} />}
+      {mod && space && mod.kind === "ban" && <BanDialog spaceId={space.id} userId={mod.id} name={mod.name} onClose={() => setMod(null)} onDone={space.onKicked} />}
     </Ctx.Provider>
   );
 }

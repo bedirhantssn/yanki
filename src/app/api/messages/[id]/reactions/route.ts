@@ -10,6 +10,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/messages/[id]/r
   if (!session) return NextResponse.json({ error: "Giriş yapmalısın" }, { status: 401 });
   const a = await messageAccess((await ctx.params).id, session.user.id);
   if (!a) return NextResponse.json({ error: "Mesaj bulunamadı" }, { status: 404 });
+  if (a.timedOut) return NextResponse.json({ error: "Zaman aşımındasın; şu an tepki veremezsin" }, { status: 403 });
   const { emoji } = await readJson<{ emoji: string }>(req);
   const custom = typeof emoji === "string" && /^<a?:[A-Za-z0-9_]{2,32}:[A-Za-z0-9-]{8,40}>$/.test(emoji);
   if (!custom && (typeof emoji !== "string" || !emoji || emoji.length > 32 || !/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(emoji) || /[\p{L}\p{N}]/u.test(emoji.replace(/[\u{E0061}-\u{E007A}]/gu, "")))) {

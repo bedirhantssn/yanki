@@ -36,10 +36,16 @@ type Pending = { key: string; file: File; att?: Attachment; progress: number; er
  * base: mesaj API'si; title: yazma kutusundaki ad ("#genel" ya da "@Ayşe").
  * canModerate: başkalarının mesajlarını silebilir ("Mesajları yönet").
  */
-export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, canModerate = false, canPin = canModerate, emojis = [], stickers, thread, onCloseThread }: {
+export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, canModerate = false, canPin = canModerate, emojis = [], stickers, thread, onCloseThread, readOnly, lockedUntil, slowmode = 0 }: {
   base: string; title: string; welcome: string; sub: string; me: Me; icon?: React.ReactNode; placeholder?: string; canModerate?: boolean; canPin?: boolean;
   /** Konu paneli: bu mesajın konusu gösterilir (araç çubuğu ve iç içe konu yok). */
   thread?: string; onCloseThread?: () => void;
+  /** Yazma kapalıysa nedeni (duyuru kanalı). */
+  readOnly?: string;
+  /** Zaman aşımı bitişi (ms): o zamana kadar yazamaz. */
+  lockedUntil?: number | null;
+  /** Yavaş mod (saniye). */
+  slowmode?: number;
   emojis?: { id: string; name: string; animated: boolean }[]; stickers?: { id: string; name: string; url: string }[];
 }) {
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -60,6 +66,13 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
   const [dragging, setDragging] = useState(false);
   const [popup, setPopup] = useState<"gif" | "sticker" | null>(null);
   const [openThread, setOpenThread] = useState<string | null>(null);
+  // Zaman aşımı bitince yazma kutusu kendiliğinden açılsın
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!lockedUntil) return;
+    const t = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(t);
+  }, [lockedUntil]);
   const [parent, setParent] = useState<Msg | null>(null);
   /** API adresi (konu panelinde ?thread= eklenir). */
   const u = useCallback((extra: Record<string, string> = {}) => {
@@ -367,6 +380,13 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
           </>
         )}
       </div>
+      {readOnly && !thread ? (
+        <div className="mx-4 mb-4 rounded-2xl border border-border bg-surface-2/60 px-4 py-3 text-center text-sm text-muted" data-readonly>{readOnly}</div>
+      ) : lockedUntil && lockedUntil > now ? (
+        <div className="mx-4 mb-4 rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-center text-sm text-danger" data-locked>
+          Zaman aşımındasın: {new Date(lockedUntil).toLocaleString("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })} saatine kadar mesaj yazamaz ve tepki veremezsin.
+        </div>
+      ) : (
       <form onSubmit={(e) => { e.preventDefault(); void send(); }} className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {error && <p role="alert" className="mb-1 px-2 text-xs text-danger">{error}</p>}
         {replying && (
@@ -408,8 +428,12 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
           <button disabled={(!draft.trim() && !ready.length) || uploading} aria-label="Gönder" className="mb-0.5 rounded-xl p-1.5 text-primary transition hover:bg-primary/10 disabled:text-muted"><SendHorizontal size={20} /></button>
         </div>
         </div>
-        <TypingLine typers={typers} />
+        <div className="flex items-center justify-between">
+          <TypingLine typers={typers} />
+          {slowmode > 0 && <span className="shrink-0 px-2 text-xs text-muted" data-slowmode={slowmode} title="Yavaş mod açık">🐢 Yavaş mod: {slowmode >= 60 ? `${Math.round(slowmode / 60)} dk` : `${slowmode} sn`}</span>}
+        </div>
       </form>
+      )}
     </div>
     {openThread && !thread && (
       <aside className="flex h-full w-[min(440px,45%)] shrink-0 flex-col border-l border-border bg-[#0b0d1d]/60" aria-label="Konu">

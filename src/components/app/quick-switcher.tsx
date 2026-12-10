@@ -2,14 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Hash, Radio, Search, Volume2 } from "lucide-react";
+import { Hash, Radio, Search, Volume2, MessagesSquare, Megaphone } from "lucide-react";
 import { Avatar } from "../avatar";
 import { Portal } from "../portal";
 import { SpaceIcon } from "./space-icon";
 
 type Data = {
   spaces: { id: string; name: string; icon: string | null }[];
-  channels: { id: string; name: string; kind: "text" | "voice" | "stage"; spaceId: string; spaceName: string }[];
+  channels: { id: string; name: string; kind: "text" | "voice" | "stage" | "forum" | "announcement"; spaceId: string; spaceName: string }[];
   dms: { id: string; userId: string; name: string; image: string | null }[];
   friends: { id: string; name: string; username: string | null; image: string | null }[];
 };
@@ -67,7 +67,7 @@ export function QuickSwitcher() {
     if (!prefix || prefix === "#") {
       for (const c of data.channels) if (hit(c.name, c.spaceName)) out.push({
         key: `ch-${c.id}`, group: "Kanallar", label: c.name, sub: c.spaceName,
-        icon: c.kind === "text" ? <Hash size={18} /> : c.kind === "stage" ? <Radio size={18} /> : <Volume2 size={18} />,
+        icon: c.kind === "text" ? <Hash size={18} /> : c.kind === "forum" ? <MessagesSquare size={18} /> : c.kind === "announcement" ? <Megaphone size={18} /> : c.kind === "stage" ? <Radio size={18} /> : <Volume2 size={18} />,
         go: () => router.push(`/e/${c.spaceId}/${c.id}`),
       });
     }

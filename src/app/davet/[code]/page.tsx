@@ -8,7 +8,7 @@ import { Splash } from "@/components/splash";
 import { JoinSpaceButton } from "@/components/space/join-button";
 import { SpaceIcon } from "@/components/app/space-icon";
 import { getSession } from "@/lib/session";
-import { getMembership, getSpaceByInvite } from "@/lib/spaces";
+import { getMembership, resolveInvite } from "@/lib/spaces";
 
 export const metadata: Metadata = {
   title: "Evren daveti — TopXCosmun",
@@ -26,7 +26,7 @@ export default function Page({ params }: PageProps<"/davet/[code]">) {
 async function Invite({ params }: { params: PageProps<"/davet/[code]">["params"] }) {
   const { code } = await params;
   await connection();
-  const [space, session] = await Promise.all([getSpaceByInvite(code), getSession()]);
+  const [space, session] = await Promise.all([resolveInvite(code), getSession()]);
   if (space && session && (await getMembership(space.id, session.user.id))) redirect(`/e/${space.id}`);
 
   return (

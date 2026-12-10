@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { audit } from "@/lib/audit";
 import { requireMember } from "@/lib/space-access";
 import { PERM } from "@/lib/permissions";
 import { rateLimited } from "@/lib/rate-limit";
@@ -15,5 +16,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/spaces/[id]/emo
   const a = await requireMember((await ctx.params).id, PERM.MANAGE_SPACE);
   if (a.error) return a.error;
   if (await rateLimited(`media:${a.session.user.id}`, 40, 3600)) return NextResponse.json({ error: "Çok sık yükledin, biraz bekle" }, { status: 429 });
-  return addAsset("emoji", a.space.id, a.session.user.id, req);
+  const r = await addAsset("emoji", a.space.id, a.session.user.id, req);
+  if (r.ok) { const j = await r.clone().json(); await audit(a.space.id, a.session.user.id, "emoji_add", { id: j.id, name: j.name }); }
+  return r;
 }

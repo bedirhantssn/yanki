@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { readJson } from "@/lib/room-access";
 import { deleteMessage, editMessage, messageAccess } from "@/lib/messages";
+import { audit } from "@/lib/audit";
 
 /** Mesajı düzenle (yalnızca yazan). */
 export async function PATCH(req: Request, ctx: RouteContext<"/api/messages/[id]">) {
@@ -25,5 +26,6 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/messages/[id
   if (!a) return NextResponse.json({ error: "Mesaj bulunamadı" }, { status: 404 });
   if (!a.canDelete) return NextResponse.json({ error: "Bu mesajı silemezsin" }, { status: 403 });
   await deleteMessage(a.msg.id);
+  if (!a.mine && a.spaceId) await audit(a.spaceId, session.user.id, "message_delete", { id: a.msg.authorIdentity, name: a.msg.authorName }, a.msg.content.slice(0, 120));
   return NextResponse.json({ ok: true });
 }

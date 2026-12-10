@@ -1,11 +1,15 @@
 "use client";
 
+import { isTextKind, type Kind } from "@/lib/channel-kinds";
+import { ChannelSettingsDialog, InviteCreator } from "./moderation";
+import { ForumChannel } from "./forum";
+import { EventsButton, type SpaceEvent } from "./events";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   Hash, Volume2, Radio, Plus, ChevronDown, UserPlus, Trash2, LogOut, Users, Menu, X, MicOff, Video,
-  Check, Link2, RefreshCw, Settings2, Settings, Search, PlusCircle, FolderPlus,
+  Check, Link2, RefreshCw, Settings2, Settings, Search, PlusCircle, FolderPlus, MessagesSquare, Megaphone, Cog,
 } from "lucide-react";
 import { Avatar, PeopleMeta, type PersonMeta } from "../avatar";
 import { Name } from "../name";
@@ -21,11 +25,12 @@ import { Rail, type SpaceSummary } from "../app/rail";
 import { useVoiceHost } from "../app/voice-host";
 import { has, PERM } from "@/lib/permissions";
 
-export type ChannelItem = { id: string; name: string; kind: "text" | "voice" | "stage"; roomCode: string; unread?: boolean; categoryId?: string | null };
+export type ChannelItem = { id: string; name: string; kind: Kind; slowmode?: number; topic?: string | null; roomCode: string; unread?: boolean; categoryId?: string | null };
 export type CategoryItem = { id: string; name: string; position: number };
 export type MemberItem = {
   id: string; name: string; image: string | null; tag: string | null; deco?: string | null; nameStyle?: string | null; role: string; roleIds: string[];
   online: boolean; presence: Presence; customStatus: string | null;
+  nick?: string | null; timeoutUntil?: number | null;
 };
 export type RoleItem = { id: string; name: string; color: string | null; position: number; permissions: number; hoist: boolean };
 export type Occupant = { id: string; name: string; seed: string; mic: boolean; cam: boolean; screen: boolean };
@@ -38,12 +43,13 @@ export type SpaceState = {
   unreadSpaces: string[];
   emojis: SpaceEmoji[];
   stickers: SpaceSticker[];
+  events: SpaceEvent[];
 };
 export type SpaceEmoji = { id: string; name: string; animated: boolean };
 export type SpaceSticker = { id: string; name: string; url: string };
 
 const icon = (k: ChannelItem["kind"], size = 18) =>
-  k === "text" ? <Hash size={size} /> : k === "stage" ? <Radio size={size} /> : <Volume2 size={size} />;
+  k === "text" ? <Hash size={size} /> : k === "forum" ? <MessagesSquare size={size} /> : k === "announcement" ? <Megaphone size={size} /> : k === "stage" ? <Radio size={size} /> : <Volume2 size={size} />;
 
 /** Üyenin en yüksek rengi olan rolü (adının rengi) ve en yüksek "ayrı göster" rolü (listedeki grubu). */
 function roleInfo(m: MemberItem, roles: RoleItem[]) {
@@ -79,7 +85,7 @@ export function SpaceApp({ space, spaces, initial, me }: {
   // Kanal seçili değilse (ya da silindiyse) ilk yazı kanalına git
   useEffect(() => {
     if (!current) {
-      const first = state.channels.find((c) => c.kind === "text") ?? state.channels[0];
+      const first = state.channels.find((c) => isTextKind(c.kind)) ?? state.channels[0];
       if (first) router.replace(`/e/${space.id}/${first.id}`);
     }
   }, [current, state.channels, space.id, router]);
@@ -97,20 +103,29 @@ export function SpaceApp({ space, spaces, initial, me }: {
   const [membersPref, setMembersPref] = useState<boolean | null>(null);
   const toggleMembers = () => setMembersPref((p) => (p === null ? !window.matchMedia("(min-width: 1024px)").matches : !p));
   const [dialog, setDialog] = useState<null | "space" | "join" | "channel" | "invite" | "settings" | "category">(null);
+  const [editChannel, setEditChannel] = useState<ChannelItem | null>(null);
+  const meMember = state.members.find((x) => x.id === me.id);
+  const memberInfo = useCallback((id: string) => {
+    const x = state.members.find((y) => y.id === id);
+    return x ? { nick: x.nick ?? null, timeoutUntil: x.timeoutUntil ?? null, member: true } : { nick: null, timeoutUntil: null, member: false };
+  }, [state.members]);
   const [newChannelCat, setNewChannelCat] = useState<string | null>(null);
   const addChannel = (cat: string | null) => { setNewChannelCat(cat); setDialog("channel"); };
 
   // Kişi bilgileri (resim, etiket, rol rengi): mesajlar, ses listesi ve kutucuklar kullanır
   const meta = useMemo(() => {
     const m = new Map<string, PersonMeta>();
-    for (const x of state.members) m.set(x.id, { image: x.image, tag: x.tag, deco: x.deco, nameStyle: x.nameStyle, color: roleInfo(x, state.roles).color });
+    for (const x of state.members) m.set(x.id, { image: x.image, tag: x.tag, deco: x.deco, nameStyle: x.nameStyle, nick: x.nick, color: roleInfo(x, state.roles).color });
     if (me.image) m.set(me.id, { ...m.get(me.id), image: me.image });
     return m;
   }, [state.members, state.roles, me.image, me.id]);
 
   return (
     <PeopleMeta.Provider value={meta}>
-    <UserMenuProvider meId={me.id} space={{ id: space.id, ownerId: space.ownerId, canKick: can(PERM.KICK_MEMBERS), onKicked: refresh }}>
+    <UserMenuProvider meId={me.id} space={{
+      id: space.id, ownerId: space.ownerId, canKick: can(PERM.KICK_MEMBERS), onKicked: refresh,
+      canBan: can(PERM.BAN_MEMBERS), canTimeout: can(PERM.MODERATE_MEMBERS), canNick: can(PERM.MANAGE_NICKNAMES), info: memberInfo,
+    }}>
     <div className="flex h-dvh overflow-hidden">
       {/* Telefon: soldan açılan menü */}
       {navOpen && <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm md:hidden" onClick={() => setNavOpen(false)} />}
@@ -119,7 +134,7 @@ export function SpaceApp({ space, spaces, initial, me }: {
         <aside className="glass-card flex w-64 flex-col rounded-none border-y-0 border-l-0">
           <SpaceHeader
             name={space.name} banner={space.bannerImage} isOwner={isOwner}
-            canChannels={can(PERM.MANAGE_CHANNELS)} canSettings={can(PERM.MANAGE_ROLES) || can(PERM.KICK_MEMBERS) || can(PERM.MANAGE_SPACE)}
+            canChannels={can(PERM.MANAGE_CHANNELS)} canSettings={can(PERM.MANAGE_ROLES) || can(PERM.KICK_MEMBERS) || can(PERM.MANAGE_SPACE) || can(PERM.BAN_MEMBERS) || can(PERM.VIEW_AUDIT_LOG)}
             onInvite={() => setDialog("invite")} onChannel={() => addChannel(null)} onCategory={() => setDialog("category")} onSettings={() => setDialog("settings")}
             onLeave={async () => {
               if (!confirm(`"${space.name}" Evren'inden ayrılmak istiyor musun?`)) return;
@@ -133,21 +148,23 @@ export function SpaceApp({ space, spaces, initial, me }: {
             }}
           />
           <nav className="flex-1 space-y-5 overflow-y-auto px-2 py-3" aria-label="Kanallar" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setNavOpen(false); }}>
+            <EventsButton spaceId={space.id} events={state.events} channels={state.channels} canManage={can(PERM.MANAGE_EVENTS)} meId={me.id} onChanged={refresh}
+              onJoinChannel={(id) => { const c = state.channels.find((x) => x.id === id); if (c) { router.push(`/e/${space.id}/${c.id}`); joinVoice(c); } }} />
             {/* Kategorisiz kanallar (yazı / ses), sonra kategoriler */}
             {[
-              { key: "text", title: "Yazı kanalları", list: state.channels.filter((c) => !c.categoryId && c.kind === "text") },
-              { key: "voice", title: "Ses kanalları", list: state.channels.filter((c) => !c.categoryId && c.kind !== "text") },
+              { key: "text", title: "Yazı kanalları", list: state.channels.filter((c) => !c.categoryId && isTextKind(c.kind)) },
+              { key: "voice", title: "Ses kanalları", list: state.channels.filter((c) => !c.categoryId && !isTextKind(c.kind)) },
             ].filter((g) => g.list.length || !state.categories.length).map((g) => (
               <ChannelGroup key={g.key} title={g.title} channels={g.list}
                 spaceId={space.id} activeId={channelId} canManage={can(PERM.MANAGE_CHANNELS)} voice={state.voice}
                 connectedId={host.connected ? inVoiceHere : undefined}
-                onAdd={() => addChannel(null)} onDeleted={refresh} onJoinVoice={joinVoice} />
+                onAdd={() => addChannel(null)} onDeleted={refresh} onJoinVoice={joinVoice} onEdit={setEditChannel} />
             ))}
             {state.categories.map((cat) => (
               <ChannelGroup key={cat.id} title={cat.name} categoryId={cat.id} channels={state.channels.filter((c) => c.categoryId === cat.id)}
                 spaceId={space.id} activeId={channelId} canManage={can(PERM.MANAGE_CHANNELS)} voice={state.voice}
                 connectedId={host.connected ? inVoiceHere : undefined}
-                onAdd={() => addChannel(cat.id)} onDeleted={refresh} onJoinVoice={joinVoice} />
+                onAdd={() => addChannel(cat.id)} onDeleted={refresh} onJoinVoice={joinVoice} onEdit={setEditChannel} />
             ))}
           </nav>
           <VoicePanel />
@@ -160,7 +177,8 @@ export function SpaceApp({ space, spaces, initial, me }: {
         <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:px-4">
           <button onClick={() => setNavOpen(true)} aria-label="Kanalları aç" className="rounded-lg p-1.5 text-muted hover:bg-surface-2 md:hidden"><Menu size={20} /></button>
           {current && <span className="text-muted">{icon(current.kind, 20)}</span>}
-          <h1 className="truncate font-semibold">{current?.name ?? ""}</h1>
+          <h1 className="shrink-0 truncate font-semibold">{current?.name ?? ""}</h1>
+          {current?.topic && <><span className="hidden h-5 w-px bg-border sm:block" /><p className="hidden min-w-0 truncate text-sm text-muted sm:block" title={current.topic} data-topic>{current.topic}</p></>}
           <div className="ml-auto flex items-center gap-1">
             <button onClick={openSwitcher} title="Ara (Ctrl+K)" aria-label="Ara" className="hidden items-center gap-2 rounded-lg bg-black/30 px-3 py-1.5 text-sm text-muted hover:text-text sm:flex"><Search size={15} /> Ara <kbd className="rounded bg-surface-3 px-1 text-[10px]">Ctrl K</kbd></button>
             <button onClick={() => setDialog("invite")} title="Davet et" aria-label="Davet et" className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-text"><UserPlus size={18} /></button>
@@ -170,12 +188,20 @@ export function SpaceApp({ space, spaces, initial, me }: {
 
         <div className="relative flex min-h-0 flex-1">
           <div className="relative min-w-0 flex-1">
-            {current?.kind === "text" && (
+            {current && (current.kind === "text" || current.kind === "announcement") && (
               <TextChannel key={current.id} base={`/api/spaces/${space.id}/channels/${current.id}/messages`}
-                title={`#${current.name}`} welcome={`#${current.name} kanalına hoş geldin!`} sub={`Burası #${current.name} kanalının başlangıcı.`} me={me}
-                canModerate={can(PERM.MANAGE_MESSAGES)} emojis={state.emojis} stickers={state.stickers} />
+                title={`#${current.name}`} welcome={`#${current.name} kanalına hoş geldin!`}
+                sub={current.kind === "announcement" ? `Duyurular burada. Yalnızca yetkililer yazabilir.` : `Burası #${current.name} kanalının başlangıcı.`} me={me}
+                icon={current.kind === "announcement" ? <span className="flex h-16 w-16 items-center justify-center rounded-full brand-gradient text-white"><Megaphone size={30} /></span> : undefined}
+                canModerate={can(PERM.MANAGE_MESSAGES)} emojis={state.emojis} stickers={state.stickers}
+                readOnly={current.kind === "announcement" && !can(PERM.MANAGE_MESSAGES) && !can(PERM.MANAGE_CHANNELS) ? "Bu bir duyuru kanalı. Yalnızca yetkililer yazabilir; tepki verebilir ve konu açabilirsin." : undefined}
+                lockedUntil={meMember?.timeoutUntil ?? null} slowmode={can(PERM.MANAGE_MESSAGES) ? 0 : current.slowmode ?? 0} />
             )}
-            {current && current.kind !== "text" && (
+            {current?.kind === "forum" && (
+              <ForumChannel key={current.id} base={`/api/spaces/${space.id}/channels/${current.id}/messages`} name={current.name} topic={current.topic ?? null} me={me}
+                canModerate={can(PERM.MANAGE_MESSAGES)} emojis={state.emojis} stickers={state.stickers} lockedUntil={meMember?.timeoutUntil ?? null} />
+            )}
+            {current && !isTextKind(current.kind) && (
               host.voice?.key === current.id
                 // Görüşme uygulama katmanında; burası onun yerleşeceği sahne
                 ? <div className="absolute inset-0" data-voice-stage={current.id} />
@@ -197,6 +223,7 @@ export function SpaceApp({ space, spaces, initial, me }: {
         <CreateChannelDialog spaceId={space.id} categoryId={newChannelCat} categories={state.categories} onClose={() => setDialog(null)}
           onCreated={async (id) => { setDialog(null); await refresh(); router.push(`/e/${space.id}/${id}`); }} />
       )}
+      {editChannel && <ChannelSettingsDialog spaceId={space.id} channel={editChannel} onClose={() => setEditChannel(null)} onDone={refresh} />}
       {dialog === "invite" && <InviteDialog spaceId={space.id} name={space.name} canRenew={can(PERM.MANAGE_SPACE)} onClose={() => setDialog(null)} />}
       {dialog === "settings" && (
         <SpaceSettings space={space} state={state} meId={me.id} onClose={() => setDialog(null)} onChanged={refresh} />
@@ -248,9 +275,9 @@ function SpaceHeader({ name, banner, isOwner, canChannels, canSettings, onInvite
 
 /* ───────── Kanal listesi ───────── */
 
-function ChannelGroup({ title, categoryId, channels, spaceId, activeId, connectedId, canManage, voice, onAdd, onDeleted, onJoinVoice }: {
+function ChannelGroup({ title, categoryId, channels, spaceId, activeId, connectedId, canManage, voice, onAdd, onDeleted, onJoinVoice, onEdit }: {
   title: string; categoryId?: string; channels: ChannelItem[]; spaceId: string; activeId?: string; connectedId?: string; canManage: boolean;
-  voice: Record<string, Occupant[]>; onAdd: () => void; onDeleted: () => void; onJoinVoice?: (c: ChannelItem) => void;
+  voice: Record<string, Occupant[]>; onAdd: () => void; onDeleted: () => void; onJoinVoice?: (c: ChannelItem) => void; onEdit?: (c: ChannelItem) => void;
 }) {
   const openMenu = useUserMenu();
   // Kategori daraltılınca yalnızca etkin/bağlı/okunmamış kanallar görünür (tercih tarayıcıda saklanır)
@@ -287,13 +314,17 @@ function ChannelGroup({ title, categoryId, channels, spaceId, activeId, connecte
               <Link
                 href={`/e/${spaceId}/${c.id}`} data-channel={c.name}
                 // Ses kanalına tıklamak doğrudan katılır (Discord'daki gibi)
-                onClick={() => { if (c.kind !== "text" && c.id !== connectedId) onJoinVoice?.(c); }}
+                onClick={() => { if (!isTextKind(c.kind) && c.id !== connectedId) onJoinVoice?.(c); }}
                 data-unread={c.unread && !active ? "true" : undefined}
                 className={`group relative flex items-center gap-2 rounded-lg px-2 py-1.5 text-[15px] transition ${active ? "bg-surface-3 text-text" : c.unread ? "font-semibold text-text hover:bg-surface-2" : "text-muted hover:bg-surface-2 hover:text-text"}`}
               >
                 {c.unread && !active && <span className="absolute -left-2 h-2 w-1 rounded-r-full bg-text" aria-label="Okunmamış mesaj var" />}
                 <span className={c.id === connectedId ? "text-success" : ""}>{icon(c.kind)}</span>
                 <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                {canManage && (
+                  <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onEdit?.(c); }} title="Kanalı düzenle" aria-label={`${c.name} kanalını düzenle`}
+                    className="rounded p-0.5 text-muted opacity-0 hover:text-text group-hover:opacity-100 focus:opacity-100"><Cog size={14} /></button>
+                )}
                 {canManage && (
                   <button
                     onClick={async (e) => {
@@ -438,6 +469,8 @@ function CreateChannelDialog({ spaceId, categoryId, categories, onClose, onCreat
   const [busy, setBusy] = useState(false);
   const kinds = useMemo(() => [
     { k: "text" as const, t: "Yazı", d: "Mesajlar, bağlantılar", i: <Hash size={18} /> },
+    { k: "announcement" as const, t: "Duyuru", d: "Yalnızca yetkililer yazar", i: <Megaphone size={18} /> },
+    { k: "forum" as const, t: "Forum", d: "Başlıklı gönderiler ve konular", i: <MessagesSquare size={18} /> },
     { k: "voice" as const, t: "Ses", d: "Sesli/görüntülü sohbet", i: <Volume2 size={18} /> },
     { k: "stage" as const, t: "Sahne", d: "Konuşmacılar + dinleyiciler", i: <Radio size={18} /> },
   ], []);
@@ -469,7 +502,7 @@ function CreateChannelDialog({ spaceId, categoryId, categories, onClose, onCreat
           <div className="flex items-center gap-2 rounded-xl border border-border bg-surface-2/60 px-3 focus-within:border-primary">
             <span className="text-muted">{icon(kind, 16)}</span>
             <input name="channel" value={name} onChange={(e) => setName(e.target.value)} autoFocus required maxLength={40}
-              placeholder={kind === "text" ? "yeni-kanal" : "Oyun Odası"} className="w-full bg-transparent py-2.5 outline-none" />
+              placeholder={isTextKind(kind) ? "yeni-kanal" : "Oyun Odası"} className="w-full bg-transparent py-2.5 outline-none" />
           </div>
         </label>
         {categories.length > 0 && (
@@ -519,6 +552,7 @@ function InviteDialog({ spaceId, name, canRenew, onClose }: { spaceId: string; n
           className="mt-3 flex items-center gap-1.5 text-xs text-muted hover:text-text"
         ><RefreshCw size={12} /> Bağlantıyı yenile</button>
       )}
+      <InviteCreator spaceId={spaceId} />
       <p className="mt-4 flex items-start gap-2 text-xs text-muted"><Settings2 size={14} className="mt-0.5 shrink-0" /> Davet edilen kişinin bir TopXCosmun hesabı olmalı; yoksa bağlantıdan kayıt olabilir.</p>
     </Modal>
   );

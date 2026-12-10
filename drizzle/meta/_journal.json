@@ -134,6 +134,13 @@
       "when": 1796933794506,
       "tag": "0018_konular_onizleme",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796934406107,
+      "tag": "0019_evren_moderasyon",
+      "breakpoints": true
     }
   ]
 }
