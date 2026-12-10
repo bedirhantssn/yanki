@@ -12,10 +12,14 @@ export type Prefs = {
   blur: boolean;
   theme: "dark" | "light";
   backdrop: "nebula" | "deep" | "aurora";
+  notify: boolean;        // sekme kapalıyken masaüstü bildirimi
+  notifySound: boolean;
+  reduceMotion: boolean;
+  fontScale: "sm" | "md" | "lg";
 };
 
 const KEY = "topx:prefs";
-const DEFAULTS: Prefs = { voiceProfile: "isolation", blur: false, theme: "dark", backdrop: "nebula" };
+const DEFAULTS: Prefs = { voiceProfile: "isolation", blur: false, theme: "dark", backdrop: "nebula", notify: false, notifySound: true, reduceMotion: false, fontScale: "md" };
 const listeners = new Set<() => void>();
 let cache: Prefs | null = null;
 
@@ -45,9 +49,12 @@ export function usePrefs() {
 }
 
 /** Tema ve arka planı sayfaya uygula. */
-export function applyLook(p: Pick<Prefs, "theme" | "backdrop">) {
-  document.documentElement.dataset.theme = p.theme;
-  document.documentElement.dataset.backdrop = p.backdrop;
+export function applyLook(p: Pick<Prefs, "theme" | "backdrop" | "reduceMotion" | "fontScale">) {
+  const h = document.documentElement;
+  h.dataset.theme = p.theme;
+  h.dataset.backdrop = p.backdrop;
+  h.dataset.motion = p.reduceMotion ? "reduce" : "full";
+  h.style.fontSize = p.fontScale === "sm" ? "14px" : p.fontScale === "lg" ? "18px" : "";
 }
 
 /** Mikrofon kısıtları (ses profiline göre). */

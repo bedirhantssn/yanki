@@ -92,6 +92,13 @@
       "when": 1796929082123,
       "tag": "0012_mesaj_tepki_okunma",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796930779137,
+      "tag": "0013_kategoriler",
+      "breakpoints": true
     }
   ]
 }

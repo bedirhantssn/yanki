@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { Logo } from "./logo";
 import { signIn, signUp } from "@/lib/auth-client";
 
@@ -68,84 +68,118 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled: b
       setError(errorText[res.error.code ?? ""] ?? res.error.message ?? "Bir hata oluştu.");
       return;
     }
-    // Oturum değişti: istemci önbelleğinde eski yönlendirme kalmasın diye tam yükleme
     // Oturum değişti: tam yükleme (istemci önbelleğinde eski yönlendirme kalmasın)
     window.location.assign(nextPath());
   }
 
   return (
-    <main className="relative flex min-h-full items-center justify-center overflow-hidden p-4">
-      {/* Arka plan: mavi-mor ışıltı halkaları */}
-      <div aria-hidden className="pointer-events-none absolute -top-40 left-1/2 h-[640px] w-[640px] -translate-x-1/2 rounded-full brand-gradient opacity-20 blur-3xl" />
+    <main className="relative flex min-h-full flex-col">
+      <header className="px-6 py-5 sm:px-10"><Link href="/" aria-label="Ana sayfa"><Logo /></Link></header>
+      <div className="flex flex-1 items-center justify-center px-4 pb-10">
+        <div className="glass-card grid w-full max-w-4xl overflow-hidden rounded-[28px] md:grid-cols-[1.15fr_1fr]">
+          <div className="p-7 sm:p-10">
+            <h1 className="text-center text-2xl font-bold tracking-tight md:text-left">{mode === "login" ? "Tekrar hoş geldin!" : "Hesabını oluştur"}</h1>
+            <p className="mt-1 text-center text-sm text-muted md:text-left">
+              {mode === "login" ? "Seni yeniden görmek güzel. Evrenin seni bekliyor." : "Birkaç saniye içinde topluluğuna katıl."}
+            </p>
 
-      <div className="relative w-full max-w-sm rounded-3xl border border-border bg-surface/80 p-8 shadow-2xl backdrop-blur">
-        <div className="mb-6 flex flex-col items-center gap-3 text-center">
-          <Logo />
-          <h1 className="text-2xl font-bold">{mode === "login" ? "Tekrar hoş geldin" : "Hesap oluştur"}</h1>
-          <p className="text-sm text-muted">
-            {mode === "login" ? "Topluluğun seni bekliyor." : "Sesini duyurmaya birkaç saniye kaldı."}
-          </p>
-        </div>
+            <form method="post" onSubmit={onSubmit} className="mt-7 space-y-4">
+              {mode === "register" ? (
+                <>
+                  <Field name="name" label="Görünen ad" autoComplete="nickname" required />
+                  <Field name="username" label="Kullanıcı adı (arkadaşların seni bununla ekler)" autoComplete="username" required pattern="[A-Za-z0-9_.]{3,32}" title="3-32 karakter: harf, rakam, _ ve ." />
+                  <Field name="email" label="E-posta" type="email" autoComplete="email" required />
+                </>
+              ) : (
+                <Field name="id" label="E-posta veya kullanıcı adı" autoComplete="username" required />
+              )}
+              <PasswordField label="Şifre" autoComplete={mode === "login" ? "current-password" : "new-password"} />
+              {mode === "login" && (
+                <div className="-mt-2"><Link href="/sifremi-unuttum" className="text-xs font-medium text-primary hover:underline">Şifreni mi unuttun?</Link></div>
+              )}
 
-        <form method="post" onSubmit={onSubmit} className="space-y-3">
-          {mode === "register" ? (
-            <>
-              <Field name="name" label="Görünen ad" autoComplete="nickname" required />
-              <Field name="username" label="Kullanıcı adı (arkadaşların seni bununla ekler)" autoComplete="username" required pattern="[A-Za-z0-9_.]{3,32}" title="3-32 karakter: harf, rakam, _ ve ." />
-              <Field name="email" label="E-posta" type="email" autoComplete="email" required />
-            </>
-          ) : (
-            <Field name="id" label="E-posta veya kullanıcı adı" autoComplete="username" required />
-          )}
-          <Field name="password" label="Şifre" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={8} />
-          {mode === "login" && (
-            <div className="-mt-1 text-right"><Link href="/sifremi-unuttum" className="text-xs text-primary hover:underline">Şifremi unuttum</Link></div>
-          )}
+              {error && <p role="alert" className="rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
 
-          {error && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
+              <button disabled={loading} className="glow flex w-full items-center justify-center gap-2 rounded-xl brand-gradient py-3 font-semibold text-white transition hover:brightness-110 disabled:opacity-60">
+                {loading && <Loader2 size={16} className="animate-spin" />}
+                {mode === "login" ? "Giriş yap" : "Kayıt ol"}
+              </button>
+            </form>
 
-          <button disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl brand-gradient py-2.5 font-semibold text-white transition hover:brightness-110 disabled:opacity-60">
-            {loading && <Loader2 size={16} className="animate-spin" />}
-            {mode === "login" ? "Giriş yap" : "Kayıt ol"}
-          </button>
-        </form>
+            {googleEnabled && (
+              <>
+                <div className="my-5 flex items-center gap-3 text-xs text-muted">
+                  <span className="h-px flex-1 bg-border" /> veya <span className="h-px flex-1 bg-border" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => signIn.social({ provider: "google", callbackURL: nextPath() })}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 py-2.5 font-medium hover:bg-surface-3"
+                >
+                  <GoogleIcon /> Google ile devam et
+                </button>
+              </>
+            )}
 
-        {googleEnabled && (
-          <>
-            <div className="my-4 flex items-center gap-3 text-xs text-muted">
-              <span className="h-px flex-1 bg-border" /> veya <span className="h-px flex-1 bg-border" />
+            {mode === "register" && (
+              <p className="mt-4 text-xs text-muted">
+                Kayıt olarak <Link href="/gizlilik" className="text-primary hover:underline">Gizlilik ve KVKK Aydınlatma Metni</Link>&apos;ni okuduğunu kabul edersin.
+              </p>
+            )}
+            <p className="mt-6 text-sm text-muted">
+              {mode === "login" ? (
+                <>Bir hesaba mı ihtiyacın var? <Link href={`/kayit${nextQuery}`} className="font-semibold text-primary hover:underline">Kayıt ol</Link></>
+              ) : (
+                <>Zaten hesabın var mı? <Link href={`/giris${nextQuery}`} className="font-semibold text-primary hover:underline">Giriş yap</Link></>
+              )}
+            </p>
+          </div>
+
+          {/* Sağ panel: dekoratif evren (telefonda gizli) */}
+          <div aria-hidden className="relative hidden flex-col items-center justify-center gap-6 overflow-hidden border-l border-border bg-black/20 p-10 text-center md:flex">
+            <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full brand-gradient opacity-25 blur-3xl" />
+            <div className="relative h-52 w-52">
+              <span className="absolute inset-0 animate-orbit-slow rounded-full border border-dashed border-border" />
+              <span className="absolute inset-8 animate-orbit rounded-full border border-dashed border-border" />
+              <span className="absolute inset-[4.5rem] rounded-full brand-gradient shadow-[0_0_80px_20px_rgb(155_92_255/0.35)]">
+                <span className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_30%_25%,rgb(255_255_255/0.55),transparent_55%)]" />
+              </span>
+              <span className="absolute left-1/2 top-0 h-3 w-3 -translate-x-1/2 rounded-full bg-cyan shadow-[0_0_12px_#4fe3ff]" />
+              <span className="absolute bottom-6 right-2 h-2.5 w-2.5 rounded-full bg-nova shadow-[0_0_12px_#e45cff]" />
             </div>
-            <button
-              type="button"
-              onClick={() => signIn.social({ provider: "google", callbackURL: nextPath() })}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 py-2.5 font-medium hover:bg-surface-3"
-            >
-              <GoogleIcon /> Google ile devam et
-            </button>
-          </>
-        )}
-
-        {mode === "register" && (
-          <p className="mt-4 text-center text-xs text-muted">
-            Kayıt olarak <Link href="/gizlilik" className="text-primary hover:underline">Gizlilik ve KVKK Aydınlatma Metni</Link>&apos;ni okuduğunu kabul edersin.
-          </p>
-        )}
-        <p className="mt-6 text-center text-sm text-muted">
-          {mode === "login" ? (
-            <>Hesabın yok mu? <Link href={`/kayit${nextQuery}`} className="font-medium text-primary hover:underline">Kayıt ol</Link></>
-          ) : (
-            <>Zaten hesabın var mı? <Link href={`/giris${nextQuery}`} className="font-medium text-primary hover:underline">Giriş yap</Link></>
-          )}
-        </p>
+            <div className="relative">
+              <h2 className="text-xl font-bold">{mode === "login" ? "Evrenine dön" : "Topluluğunu kur"}</h2>
+              <p className="mt-2 max-w-60 text-sm text-muted">
+                {mode === "login" ? "Kanalların, arkadaşların ve sesli sohbetlerin kaldığın yerde." : "Evrenler, ses kanalları, arkadaşlar ve özel mesajlar — tarayıcında, indirmeden."}
+              </p>
+            </div>
+          </div>
+        </div>
       </div>
     </main>
+  );
+}
+
+/** Şifre alanı: göster/gizle düğmeli. */
+function PasswordField({ label, autoComplete }: { label: string; autoComplete: string }) {
+  const [show, setShow] = useState(false);
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">{label} <span className="text-danger">*</span></span>
+      <span className="flex items-center rounded-xl border border-border bg-surface-2/60 transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/30">
+        <input name="password" type={show ? "text" : "password"} autoComplete={autoComplete} required minLength={8} className="w-full bg-transparent px-3 py-2.5 outline-none" />
+        <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Şifreyi gizle" : "Şifreyi göster"} className="px-3 text-muted hover:text-text">
+          {show ? <EyeOff size={18} /> : <Eye size={18} />}
+        </button>
+      </span>
+    </label>
   );
 }
 
 export function Field({ label, ...props }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">{label}</span>
+      <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">{label}{props.required && <span className="text-danger"> *</span>}</span>
       <input
         {...props}
         className="w-full rounded-xl border border-border bg-surface-2/60 px-3 py-2.5 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/30"

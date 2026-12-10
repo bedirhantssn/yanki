@@ -181,6 +181,11 @@ body::before {
 .animate-counter-slow { animation: counter-orbit 70s linear infinite; }
 .animate-float { animation: float 6s ease-in-out infinite; }
 
+/* Ayarlar → Erişilebilirlik → Animasyonları azalt */
+[data-motion="reduce"] *, [data-motion="reduce"] *::before, [data-motion="reduce"] *::after {
+  animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .speaking, .animate-orbit, .animate-orbit-slow, .animate-counter, .animate-counter-slow, .animate-float { animation: none; }
 }

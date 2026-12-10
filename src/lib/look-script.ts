@@ -1,2 +1,2 @@
-/** Sayfa ilk açılırken (React yüklenmeden) tema ve arka planı uygulayan betik: renk sıçraması olmasın. */
-export const lookScript = `try{var p=JSON.parse(localStorage.getItem("topx:prefs")||"{}");document.documentElement.dataset.theme=p.theme||"dark";document.documentElement.dataset.backdrop=p.backdrop||"nebula"}catch(e){}`;
+/** Sayfa ilk açılırken (React yüklenmeden) tema, arka plan, hareket ve yazı boyutunu uygulayan betik: sıçrama olmasın. */
+export const lookScript = `try{var p=JSON.parse(localStorage.getItem("topx:prefs")||"{}"),h=document.documentElement;h.dataset.theme=p.theme||"dark";h.dataset.backdrop=p.backdrop||"nebula";h.dataset.motion=p.reduceMotion?"reduce":"full";if(p.fontScale==="sm")h.style.fontSize="14px";if(p.fontScale==="lg")h.style.fontSize="18px"}catch(e){}`;

@@ -160,9 +160,18 @@ export const spaceMember = pgTable("space_member", {
 
 export const channelKind = pgEnum("channel_kind", ["text", "voice", "stage"]);
 
+/** Kanal kategorisi ("Genel", "Oyun"…): kanalları başlıklar altında toplar. */
+export const category = pgTable("category", {
+  id: text("id").primaryKey(),
+  spaceId: text("space_id").notNull().references(() => space.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  position: integer("position").notNull().default(0),
+}, (t) => [index("category_space_idx").on(t.spaceId)]);
+
 export const channel = pgTable("channel", {
   id: text("id").primaryKey(),
   spaceId: text("space_id").notNull().references(() => space.id, { onDelete: "cascade" }),
+  categoryId: text("category_id").references(() => category.id, { onDelete: "set null" }),
   roomId: text("room_id").notNull().references(() => room.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   kind: channelKind("kind").notNull(),

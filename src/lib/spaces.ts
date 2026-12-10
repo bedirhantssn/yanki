@@ -38,13 +38,19 @@ export async function createSpace(ownerId: string, name: string) {
   return id;
 }
 
-export async function createChannel(spaceId: string, ownerId: string, name: string, kind: ChannelKind) {
+export async function createChannel(spaceId: string, ownerId: string, name: string, kind: ChannelKind, categoryId?: string | null) {
   const clean = cleanChannelName(name, kind);
   if (!clean) throw new Error("Kanal adı gerekli");
   const r = await createRoom({ ownerId, name: clean, kind: kind === "stage" ? "stage" : "meeting", persistent: true, spaceId });
   const [{ n }] = await db.select({ n: count() }).from(channel).where(eq(channel.spaceId, spaceId));
   const id = randomUUID();
-  await db.insert(channel).values({ id, spaceId, roomId: r.id, name: clean, kind, position: n });
+  // Kategori bu Evren'e ait olmalı
+  let cat: string | null = null;
+  if (categoryId) {
+    const [c] = await db.select({ id: schema.category.id }).from(schema.category).where(and(eq(schema.category.id, categoryId), eq(schema.category.spaceId, spaceId))).limit(1);
+    cat = c?.id ?? null;
+  }
+  await db.insert(channel).values({ id, spaceId, roomId: r.id, name: clean, kind, position: n, categoryId: cat });
   return id;
 }
 
@@ -102,7 +108,7 @@ export async function listMySpaces(userId: string) {
 }
 
 export async function listChannels(spaceId: string) {
-  return db.select({ id: channel.id, name: channel.name, kind: channel.kind, roomCode: room.code, roomId: channel.roomId })
+  return db.select({ id: channel.id, name: channel.name, kind: channel.kind, roomCode: room.code, roomId: channel.roomId, categoryId: channel.categoryId })
     .from(channel).innerJoin(room, eq(room.id, channel.roomId))
     .where(eq(channel.spaceId, spaceId))
     .orderBy(asc(channel.position), asc(channel.createdAt));
@@ -151,6 +157,8 @@ export async function spaceState(spaceId: string, meId: string) {
       return { id: m.id, name: m.name, image: m.image, tag: m.tag, role: m.role, roleIds: mroles.get(m.id) ?? [], online: presence !== "offline", presence, customStatus: m.customStatus };
     }),
     voice, // oda kodu → içerideki kişiler
+    categories: await db.select({ id: schema.category.id, name: schema.category.name, position: schema.category.position })
+      .from(schema.category).where(eq(schema.category.spaceId, spaceId)).orderBy(asc(schema.category.position)),
     roles: roles.map((r) => ({ id: r.id, name: r.name, color: r.color, position: r.position, permissions: r.permissions, hoist: r.hoist })),
     me: { perms: mine.perms, top: mine.top, owner: mine.owner },
   };
@@ -203,4 +211,19 @@ export async function roomAccess(r: { id: string; spaceId: string | null; ownerI
 export async function channelForRoom(roomId: string) {
   const [c] = await db.select({ id: channel.id, spaceId: channel.spaceId }).from(channel).where(eq(channel.roomId, roomId)).limit(1);
   return c ?? null;
+}
+
+export async function createCategory(spaceId: string, name: string) {
+  const clean = name.replace(/\s+/g, " ").trim().slice(0, 40);
+  if (!clean) throw new Error("Kategori adı gerekli");
+  const [{ n }] = await db.select({ n: count() }).from(schema.category).where(eq(schema.category.spaceId, spaceId));
+  const id = randomUUID();
+  await db.insert(schema.category).values({ id, spaceId, name: clean, position: n });
+  return id;
+}
+
+/** Kategoriyi sil: içindeki kanallar silinmez, kategorisiz olur. */
+export async function deleteCategory(spaceId: string, id: string) {
+  const r = await db.delete(schema.category).where(and(eq(schema.category.id, id), eq(schema.category.spaceId, spaceId))).returning();
+  return r.length > 0;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Loader2, LogOut, Mic, Monitor, Moon, Palette, Sun, UserRound, Video, X } from "lucide-react";
+import { Accessibility, Bell, Check, Loader2, LogOut, Mic, Monitor, Moon, Palette, Pencil, Search, Smartphone, Sun, UserRound, Video, X } from "lucide-react";
 import { authClient, signOut } from "@/lib/auth-client";
 import { blurSupported, setPrefs, usePrefs, audioConstraints, videoConstraints, getPrefs, type Prefs } from "@/lib/prefs";
 import { useAudioLevel } from "../meeting/audio-level";
@@ -12,58 +12,83 @@ import { useRouter } from "next/navigation";
 import { uploadImage } from "@/lib/shrink";
 import { Portal } from "../portal";
 
-export type SettingsTab = "account" | "profile" | "av" | "look";
-
 const BANNERS = ["#4c8dff", "#9b5cff", "#e45cff", "#22b8d6", "#2bc48a", "#ff9f5c", "#ff5a7a", "#1f2440"];
 
-/** Kullanıcı ayarları: solda bölümler, sağda içerik (tam ekran pencere). */
+export type SettingsTab = "account" | "profile" | "notify" | "av" | "look" | "a11y";
+
+/** Kullanıcı ayarları (Discord düzeni): solda profil kartı, arama ve gruplu menü; sağda içerik. */
 export function SettingsModal({ me, initialTab = "account", onClose, onSaved }: {
   me: Me; initialTab?: SettingsTab; onClose: () => void; onSaved?: (m: Me) => void;
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [q, setQ] = useState("");
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [onClose]);
 
-  const nav: { id: SettingsTab; label: string; icon: React.ReactNode; group: string }[] = [
-    { id: "account", label: "Hesabım", icon: <UserRound size={16} />, group: "Kullanıcı ayarları" },
-    { id: "profile", label: "Profil", icon: <Palette size={16} />, group: "Kullanıcı ayarları" },
-    { id: "av", label: "Ses ve Görüntü", icon: <Mic size={16} />, group: "Uygulama ayarları" },
-    { id: "look", label: "Görünüm", icon: <Monitor size={16} />, group: "Uygulama ayarları" },
+  const nav: { id: SettingsTab; label: string; icon: React.ReactNode; group: string; keys: string }[] = [
+    { id: "account", label: "Hesabım", icon: <UserRound size={18} />, group: "Kullanıcı ayarları", keys: "hesap kullanıcı adı e-posta şifre güvenlik cihaz oturum" },
+    { id: "profile", label: "Profiller", icon: <Palette size={18} />, group: "Kullanıcı ayarları", keys: "profil resim afiş etiket hakkımda durum" },
+    { id: "notify", label: "Bildirimler", icon: <Bell size={18} />, group: "Kullanıcı ayarları", keys: "bildirim ses masaüstü" },
+    { id: "av", label: "Ses ve Görüntü", icon: <Mic size={18} />, group: "Uygulama ayarları", keys: "mikrofon hoparlör kamera ses görüntü bulanık" },
+    { id: "look", label: "Görünüm", icon: <Monitor size={18} />, group: "Uygulama ayarları", keys: "tema koyu açık arka plan" },
+    { id: "a11y", label: "Erişilebilirlik", icon: <Accessibility size={18} />, group: "Uygulama ayarları", keys: "erişilebilirlik animasyon hareket yazı boyutu" },
   ];
+  const term = q.trim().toLocaleLowerCase("tr");
+  const shown = nav.filter((n) => !term || `${n.label} ${n.keys}`.toLocaleLowerCase("tr").includes(term));
 
   return (
     <Portal>
-    <div role="dialog" aria-modal="true" aria-label="Ayarlar" className="fixed inset-0 z-[80] flex bg-[#05060f]/80 backdrop-blur-xl">
-      <div className="mx-auto flex h-full w-full max-w-5xl flex-col sm:flex-row">
-        <aside className="flex shrink-0 gap-1 overflow-x-auto border-b border-border p-3 sm:w-60 sm:flex-col sm:overflow-visible sm:border-b-0 sm:border-r sm:py-12">
-          {nav.map((n, i) => (
-            <div key={n.id} className="contents">
-              {(i === 0 || nav[i - 1].group !== n.group) && (
-                <div className="hidden px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted first:pt-0 sm:block">{n.group}</div>
-              )}
-              <button onClick={() => setTab(n.id)} aria-current={tab === n.id ? "page" : undefined}
-                className={`flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm transition ${tab === n.id ? "bg-surface-3 text-text" : "text-muted hover:bg-surface-2 hover:text-text"}`}>
-                {n.icon} {n.label}
-              </button>
-            </div>
-          ))}
-          <div className="my-2 hidden h-px bg-border sm:block" />
+    <div role="dialog" aria-modal="true" aria-label="Ayarlar" className="fixed inset-0 z-[80] flex bg-[#05060f]/85 backdrop-blur-xl">
+      <div className="mx-auto flex h-full w-full max-w-6xl flex-col sm:flex-row">
+        <aside className="flex shrink-0 flex-col gap-1 overflow-y-auto border-b border-border p-3 sm:w-72 sm:border-b-0 sm:border-r sm:px-4 sm:py-8">
+          {/* Profil kartı */}
+          <button onClick={() => setTab("profile")} className="mb-2 flex items-center gap-3 rounded-2xl bg-surface-2/60 p-3 text-left hover:bg-surface-3">
+            <Avatar name={me.name} seed={me.id} src={me.image} size={42} />
+            <span className="min-w-0">
+              <span className="block truncate font-semibold">{me.name}</span>
+              <span className="flex items-center gap-1 text-xs text-muted">Profilleri düzenle <Pencil size={11} /></span>
+            </span>
+          </button>
+          <label className="mb-2 flex items-center gap-2 rounded-xl border border-border bg-black/20 px-3 focus-within:border-primary">
+            <Search size={15} className="text-muted" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara" aria-label="Ayarlarda ara" className="w-full bg-transparent py-2 text-sm outline-none" />
+          </label>
+          <div className="flex gap-1 overflow-x-auto sm:flex-col sm:overflow-visible">
+            {shown.map((n, i) => (
+              <div key={n.id} className="contents">
+                {(i === 0 || shown[i - 1].group !== n.group) && (
+                  <div className="hidden px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted sm:block">{n.group}</div>
+                )}
+                <button onClick={() => setTab(n.id)} aria-current={tab === n.id ? "page" : undefined}
+                  className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-left text-[15px] ${tab === n.id ? "bg-surface-3 text-text" : "text-muted hover:bg-surface-2 hover:text-text"}`}>
+                  {n.icon} {n.label}
+                </button>
+              </div>
+            ))}
+            {!shown.length && <p className="px-3 py-2 text-sm text-muted">Sonuç yok.</p>}
+          </div>
+          <div className="my-3 hidden h-px bg-border sm:block" />
           <button
             onClick={async () => { await signOut(); window.location.replace("/"); }}
-            className="flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-danger hover:bg-danger/10"
-          ><LogOut size={16} /> Çıkış yap</button>
+            className="flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-left text-[15px] text-danger hover:bg-danger/10"
+          ><LogOut size={18} /> Çıkış yap</button>
+          <p className="mt-auto hidden px-3 pt-6 text-[11px] text-muted sm:block">TopXCosmun · <a href="/gizlilik" target="_blank" className="hover:underline">Gizlilik ve KVKK</a></p>
         </aside>
-        <section className="relative min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-10 sm:py-12">
-          <button onClick={onClose} aria-label="Ayarları kapat" className="absolute right-4 top-4 flex flex-col items-center gap-1 text-xs text-muted hover:text-text sm:right-8 sm:top-10">
+        <section className="relative min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-12 sm:py-10">
+          <button onClick={onClose} aria-label="Ayarları kapat" className="absolute right-4 top-4 flex flex-col items-center gap-1 text-xs text-muted hover:text-text sm:right-8 sm:top-8">
             <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border"><X size={18} /></span>ESC
           </button>
-          {tab === "account" && <AccountTab me={me} onSaved={onSaved} />}
-          {tab === "profile" && <ProfileTab me={me} />}
-          {tab === "av" && <AvTab />}
-          {tab === "look" && <LookTab />}
+          <div className="mx-auto max-w-3xl">
+            {tab === "account" && <AccountTab me={me} onSaved={onSaved} onProfile={() => setTab("profile")} />}
+            {tab === "profile" && <ProfileTab me={me} />}
+            {tab === "notify" && <NotifyTab />}
+            {tab === "av" && <AvTab />}
+            {tab === "look" && <LookTab />}
+            {tab === "a11y" && <A11yTab />}
+          </div>
         </section>
       </div>
     </div>
@@ -77,40 +102,243 @@ const inputCls = "w-full rounded-xl border border-border bg-surface-2/60 px-3 py
 
 /* ───────── Hesabım ───────── */
 
-function AccountTab({ me, onSaved }: { me: Me; onSaved?: (m: Me) => void }) {
-  const [name, setName] = useState(me.name);
-  const [username, setUsername] = useState(me.username ?? "");
-  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
-  const [error, setError] = useState<string | null>(null);
+function AccountTab({ me, onSaved, onProfile }: { me: Me; onSaved?: (m: Me) => void; onProfile: () => void }) {
+  const [cur, setCur] = useState(me);
+  const [edit, setEdit] = useState<null | "name" | "username">(null);
+  const [showEmail, setShowEmail] = useState(false);
+  const [banner, setBanner] = useState<string | null>(null);
+  useEffect(() => {
+    let off = false;
+    fetch(`/api/users/${me.id}`).then((r) => r.json()).then((d) => { if (!off) setBanner(d.bannerImage ?? null); }).catch(() => {});
+    return () => { off = true; };
+  }, [me.id]);
+  const masked = cur.email.replace(/^(.)(.*)(@.*)$/, (_m, a: string, b: string, c: string) => a + "*".repeat(Math.max(3, b.length)) + c);
+  const row = (label: string, value: React.ReactNode, action?: React.ReactNode) => (
+    <div className="flex items-center justify-between gap-4 py-3">
+      <div className="min-w-0"><div className="text-[11px] font-semibold uppercase tracking-wider text-muted">{label}</div><div className="truncate">{value}</div></div>
+      {action}
+    </div>
+  );
+  const btn = "shrink-0 rounded-lg bg-surface-3 px-4 py-1.5 text-sm font-medium hover:brightness-125";
   return (
-    <form
-      className="max-w-lg space-y-5"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setState("saving"); setError(null);
-        const res = await authClient.updateUser({ name: name.trim(), username: username.trim() || undefined });
-        if (res.error) {
-          setState("idle");
-          setError(res.error.code === "USERNAME_IS_ALREADY_TAKEN" ? "Bu kullanıcı adı alınmış." : res.error.message ?? "Kaydedilemedi.");
-          return;
-        }
-        setState("saved");
-        onSaved?.({ ...me, name: name.trim(), username: username.trim() || null });
-      }}
-    >
-      <H>Hesabım</H>
-      <label className="block"><Label>Görünen ad</Label><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={64} className={inputCls} /></label>
-      <label className="block">
-        <Label>Kullanıcı adı</Label>
-        <div className="flex items-center rounded-xl border border-border bg-surface-2/60 px-3 focus-within:border-primary">
-          <span className="text-muted">@</span>
-          <input value={username} onChange={(e) => setUsername(e.target.value)} pattern="[A-Za-z0-9_.]{3,32}" title="3-32 karakter: harf, rakam, _ ve ." className="w-full bg-transparent px-1 py-2.5 outline-none" />
+    <div className="space-y-10">
+      <section>
+        <H>Hesabım</H>
+        <div className="glass-card overflow-hidden rounded-3xl">
+          <div className={`h-24 bg-cover bg-center ${banner ? "" : "brand-gradient"}`} style={banner ? { backgroundImage: `url(${banner})` } : undefined} />
+          <div className="flex items-end justify-between gap-3 px-5">
+            <div className="-mt-9 flex items-end gap-3">
+              <span className="rounded-full border-[5px] border-[#11142a]"><Avatar name={cur.name} seed={cur.id} src={cur.image} size={72} /></span>
+              <div className="pb-1"><div className="text-lg font-bold">{cur.name}</div>{cur.username && <div className="text-sm text-muted">@{cur.username}</div>}</div>
+            </div>
+            <button onClick={onProfile} className="mb-1 rounded-lg brand-gradient px-4 py-1.5 text-sm font-semibold text-white">Profili düzenle</button>
+          </div>
+          <div className="m-4 divide-y divide-border rounded-2xl bg-black/20 px-4">
+            {row("Görünen ad", cur.name, <button className={btn} aria-label="Görünen adı düzenle" onClick={() => setEdit("name")}>Düzenle</button>)}
+            {row("Kullanıcı adı", cur.username ? `@${cur.username}` : "—", <button className={btn} aria-label="Kullanıcı adını düzenle" onClick={() => setEdit("username")}>Düzenle</button>)}
+            {row("E-posta", <span>{showEmail ? cur.email : masked} <button onClick={() => setShowEmail(!showEmail)} className="ml-1 text-sm text-primary hover:underline">{showEmail ? "Gizle" : "Göster"}</button></span>)}
+          </div>
         </div>
-      </label>
-      <div><Label>E-posta</Label><p className="rounded-xl border border-border bg-surface-2/30 px-3 py-2.5 text-muted">{me.email}</p></div>
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      <SaveBtn state={state} />
-    </form>
+      </section>
+
+      <PasswordSection />
+      <SessionsSection />
+
+      {edit && (
+        <EditField
+          title={edit === "name" ? "Görünen adını değiştir" : "Kullanıcı adını değiştir"}
+          label={edit === "name" ? "Görünen ad" : "Kullanıcı adı"}
+          initial={edit === "name" ? cur.name : cur.username ?? ""}
+          prefix={edit === "username" ? "@" : undefined}
+          pattern={edit === "username" ? "[A-Za-z0-9_.]{3,32}" : undefined}
+          onClose={() => setEdit(null)}
+          onSave={async (v) => {
+            const res = await authClient.updateUser(edit === "name" ? { name: v } : { username: v });
+            if (res.error) return res.error.code === "USERNAME_IS_ALREADY_TAKEN" ? "Bu kullanıcı adı alınmış." : res.error.message ?? "Kaydedilemedi.";
+            const next = edit === "name" ? { ...cur, name: v } : { ...cur, username: v };
+            setCur(next); onSaved?.(next); setEdit(null);
+            return null;
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function EditField({ title, label, initial, prefix, pattern, onSave, onClose }: {
+  title: string; label: string; initial: string; prefix?: string; pattern?: string;
+  onSave: (v: string) => Promise<string | null>; onClose: () => void;
+}) {
+  const [v, setV] = useState(initial);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[85] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+      <form onClick={(e) => e.stopPropagation()} className="glass-card w-full max-w-md space-y-4 rounded-3xl p-6"
+        onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(await onSave(v.trim())); setBusy(false); }}>
+        <h3 className="text-xl font-bold">{title}</h3>
+        <label className="block">
+          <Label>{label}</Label>
+          <div className="flex items-center rounded-xl border border-border bg-surface-2/60 px-3 focus-within:border-primary">
+            {prefix && <span className="text-muted">{prefix}</span>}
+            <input autoFocus value={v} onChange={(e) => setV(e.target.value)} required maxLength={64} pattern={pattern} className="w-full bg-transparent px-1 py-2.5 outline-none" />
+          </div>
+        </label>
+        {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="rounded-full px-4 py-2 text-sm hover:bg-surface-2">Vazgeç</button>
+          <button disabled={busy} className="rounded-full brand-gradient px-5 py-2 text-sm font-semibold text-white disabled:opacity-60">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function PasswordSection() {
+  const [open, setOpen] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  return (
+    <section>
+      <h2 className="mb-3 text-lg font-bold">Şifre ve güvenlik</h2>
+      <div className="glass-card rounded-2xl p-4">
+        {!open ? (
+          <div className="flex items-center justify-between gap-4">
+            <div><div className="font-medium">Şifre</div><div className="text-sm text-muted">Hesabını korumak için güçlü ve başka yerde kullanmadığın bir şifre seç.</div></div>
+            <button onClick={() => { setOpen(true); setMsg(null); }} className="shrink-0 rounded-lg bg-surface-3 px-4 py-1.5 text-sm font-medium hover:brightness-125">Şifreyi değiştir</button>
+          </div>
+        ) : (
+          <form className="space-y-3" onSubmit={async (e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const next = String(f.get("new"));
+            if (next !== String(f.get("again"))) { setMsg({ ok: false, text: "Yeni şifreler aynı değil." }); return; }
+            const r = await authClient.changePassword({ currentPassword: String(f.get("current")), newPassword: next, revokeOtherSessions: f.get("others") === "on" });
+            if (r.error) setMsg({ ok: false, text: r.error.code === "INVALID_PASSWORD" ? "Şu anki şifre yanlış." : r.error.code === "PASSWORD_TOO_SHORT" ? "Yeni şifre en az 8 karakter olmalı." : r.error.message ?? "Değiştirilemedi." });
+            else { setMsg({ ok: true, text: "Şifren değişti." }); setOpen(false); }
+          }}>
+            <label className="block"><Label>Şu anki şifre</Label><input name="current" type="password" required autoComplete="current-password" className={inputCls} /></label>
+            <label className="block"><Label>Yeni şifre</Label><input name="new" type="password" required minLength={8} autoComplete="new-password" className={inputCls} /></label>
+            <label className="block"><Label>Yeni şifre (tekrar)</Label><input name="again" type="password" required minLength={8} autoComplete="new-password" className={inputCls} /></label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="others" defaultChecked className="accent-[var(--primary)]" /> Diğer cihazlardaki oturumları kapat</label>
+            {msg && !msg.ok && <p role="alert" className="text-sm text-danger">{msg.text}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setOpen(false)} className="rounded-full px-4 py-2 text-sm hover:bg-surface-2">Vazgeç</button>
+              <button className="rounded-full brand-gradient px-5 py-2 text-sm font-semibold text-white">Şifreyi değiştir</button>
+            </div>
+          </form>
+        )}
+        {msg?.ok && <p role="status" className="mt-2 text-sm text-success">{msg.text}</p>}
+      </div>
+    </section>
+  );
+}
+
+type Sess = { id: string; token: string; userAgent?: string | null; ipAddress?: string | null; createdAt: string | Date; updatedAt: string | Date };
+
+/** Tarayıcı ve sistem adını kullanıcı aracısından kabaca çıkar. */
+function device(ua?: string | null) {
+  const u = ua ?? "";
+  const browser = /Edg\//.test(u) ? "Edge" : /OPR\//.test(u) ? "Opera" : /Firefox\//.test(u) ? "Firefox" : /Chrome\//.test(u) ? "Chrome" : /Safari\//.test(u) ? "Safari" : "Tarayıcı";
+  const os = /Windows/.test(u) ? "Windows" : /Android/.test(u) ? "Android" : /iPhone|iPad/.test(u) ? "iOS" : /Mac OS X/.test(u) ? "macOS" : /Linux/.test(u) ? "Linux" : "Bilinmeyen sistem";
+  return { browser, os, mobile: /Android|iPhone|iPad|Mobile/.test(u) };
+}
+
+function SessionsSection() {
+  const [list, setList] = useState<Sess[] | null>(null);
+  const [current, setCurrent] = useState<string | null>(null);
+  const load = async () => {
+    const [s, c] = await Promise.all([authClient.listSessions(), authClient.getSession()]);
+    setList((s.data as Sess[] | null) ?? []);
+    setCurrent((c.data?.session as { token?: string } | undefined)?.token ?? null);
+  };
+  useEffect(() => { const t = setTimeout(load, 0); return () => clearTimeout(t); }, []);
+  const others = (list ?? []).filter((s) => s.token !== current);
+  return (
+    <section>
+      <h2 className="mb-1 text-lg font-bold">Giriş yapılan cihazlar</h2>
+      <p className="mb-3 text-sm text-muted">Tanımadığın bir cihaz görürsen oradan çıkış yap ve şifreni değiştir.</p>
+      {!list ? <Loader2 className="animate-spin text-muted" /> : (
+        <div className="space-y-2" data-testid="sessions">
+          {[...list].sort((a, b) => Number(b.token === current) - Number(a.token === current)).map((s) => {
+            const d = device(s.userAgent);
+            const me = s.token === current;
+            return (
+              <div key={s.id} className="glass-card flex items-center gap-4 rounded-2xl p-4" data-session={me ? "current" : "other"}>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-3">{d.mobile ? <Smartphone size={20} /> : <Monitor size={20} />}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium">{d.os} · {d.browser} {me && <span className="ml-1 rounded bg-success/20 px-1.5 py-0.5 text-[10px] font-bold text-success">BU CİHAZ</span>}</div>
+                  <div className="truncate text-xs text-muted">{s.ipAddress || "IP bilinmiyor"} · {new Date(s.updatedAt).toLocaleString("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</div>
+                </div>
+                {!me && (
+                  <button onClick={async () => { await authClient.revokeSession({ token: s.token }); await load(); }} aria-label="Bu cihazdan çıkış yap"
+                    className="shrink-0 rounded-lg px-3 py-1.5 text-sm text-danger hover:bg-danger/10">Çıkış yap</button>
+                )}
+              </div>
+            );
+          })}
+          {others.length > 0 && (
+            <button onClick={async () => { if (!confirm("Bu cihaz dışındaki tüm oturumlar kapatılsın mı?")) return; await authClient.revokeOtherSessions(); await load(); }}
+              className="mt-2 rounded-full border border-danger/50 px-4 py-2 text-sm text-danger hover:bg-danger/10">Diğer tüm cihazlardan çıkış yap</button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ───────── Bildirimler ve erişilebilirlik ───────── */
+
+function NotifyTab() {
+  const prefs = usePrefs();
+  const [perm, setPerm] = useState<string>(() => (typeof Notification === "undefined" ? "unsupported" : Notification.permission));
+  return (
+    <div className="space-y-6">
+      <H>Bildirimler</H>
+      <SettingRow title="Masaüstü bildirimleri" desc="Sekme arka plandayken yeni özel mesaj, gelen arama ve arkadaşlık isteği için bildirim göster.">
+        <Toggle label="Masaüstü bildirimleri" on={prefs.notify && perm === "granted"} onChange={async (v) => {
+          if (v && typeof Notification !== "undefined" && Notification.permission !== "granted") {
+            const p = await Notification.requestPermission(); setPerm(p);
+            if (p !== "granted") return;
+          }
+          setPrefs({ notify: v });
+        }} />
+      </SettingRow>
+      {perm === "denied" && <p className="text-sm text-warning">Tarayıcı bildirim iznini engellemiş. Adres çubuğundaki kilit simgesinden izin verebilirsin.</p>}
+      {perm === "unsupported" && <p className="text-sm text-muted">Bu tarayıcı bildirimleri desteklemiyor.</p>}
+      <SettingRow title="Bildirim sesi" desc="Yeni mesaj gelince kısa bir ses çal.">
+        <Toggle label="Bildirim sesi" on={prefs.notifySound} onChange={(v) => setPrefs({ notifySound: v })} />
+      </SettingRow>
+    </div>
+  );
+}
+
+function A11yTab() {
+  const prefs = usePrefs();
+  return (
+    <div className="space-y-6">
+      <H>Erişilebilirlik</H>
+      <SettingRow title="Animasyonları azalt" desc="Yörünge, ışıltı ve geçiş animasyonlarını kapatır.">
+        <Toggle label="Animasyonları azalt" on={prefs.reduceMotion} onChange={(v) => setPrefs({ reduceMotion: v })} />
+      </SettingRow>
+      <div>
+        <Label>Yazı boyutu</Label>
+        <div className="flex gap-2">
+          {([["sm", "Küçük"], ["md", "Normal"], ["lg", "Büyük"]] as const).map(([v, t]) => (
+            <button key={v} onClick={() => setPrefs({ fontScale: v })} aria-pressed={prefs.fontScale === v}
+              className={`rounded-xl border px-4 py-2 text-sm ${prefs.fontScale === v ? "border-primary bg-primary/10" : "border-border hover:bg-surface-2"}`}>{t}</button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SettingRow({ title, desc, children }: { title: string; desc: string; children: React.ReactNode }) {
+  return (
+    <div className="glass-card flex items-center justify-between gap-4 rounded-2xl p-4">
+      <div><div className="font-medium">{title}</div><div className="text-sm text-muted">{desc}</div></div>
+      {children}
+    </div>
   );
 }
 

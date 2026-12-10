@@ -14,6 +14,7 @@ import { UserPanel, VoicePanel } from "../space/user-panel";
 import { CreateSpaceDialog, JoinSpaceDialog } from "../space/dialogs";
 import { TextChannel } from "../space/text-channel";
 import { UserMenuProvider, useUserMenu } from "../user-context-menu";
+import { openSwitcher } from "../app/quick-switcher";
 
 type Friend = { id: string; name: string; username: string | null; image: string | null; tag: string | null; status: string; customStatus: string | null; online?: boolean };
 type HomeState = {
@@ -66,6 +67,9 @@ export function HomeApp({ spaces, me }: { spaces: SpaceSummary[]; me: Me }) {
         <div className={`fixed inset-y-0 left-0 z-50 flex max-md:transition-transform md:static md:translate-x-0 ${navOpen ? "translate-x-0" : "-translate-x-full"}`}>
           <Rail spaces={spaces} activeId={null} unread={state.unreadSpaces} onCreate={() => setDialog("space")} onJoin={() => setDialog("join")} />
           <aside className="glass-card flex w-64 flex-col rounded-none border-y-0 border-l-0">
+            <div className="border-b border-border p-2.5">
+              <button onClick={openSwitcher} className="w-full rounded-lg bg-black/30 px-3 py-1.5 text-left text-sm text-muted hover:text-text">Sohbet bul ya da başlat</button>
+            </div>
             <nav className="flex-1 overflow-y-auto px-2 py-3" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setNavOpen(false); }}>
               <Link href="/me" className={`flex items-center gap-3 rounded-lg px-3 py-2 ${!dmId ? "bg-surface-3" : "text-muted hover:bg-surface-2 hover:text-text"}`}>
                 <Users size={20} /> <span className="flex-1 font-medium">Arkadaşlar</span>

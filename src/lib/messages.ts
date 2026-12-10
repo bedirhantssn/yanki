@@ -38,6 +38,12 @@ async function withReactions(rows: (typeof m.$inferSelect)[], me: string): Promi
  * before: daha eskiler. Hiçbiri yoksa son 50. Okuyanın "okundu" zamanı güncellenir.
  */
 export async function listMessages(roomId: string, me: string, opt: { since?: number | null; before?: number | null }) {
+  // İlk açılışta "YENİ" çizgisi için: okundu yapmadan önceki okunma zamanı
+  let lastRead: number | null = null;
+  if (!opt.since && !opt.before) {
+    const [rs] = await db.select({ t: readState.lastReadAt }).from(readState).where(and(eq(readState.userId, me), eq(readState.roomId, roomId))).limit(1);
+    lastRead = rs?.t.getTime() ?? null;
+  }
   if (!opt.before) await markRead(me, roomId);
   if (opt.since) {
     const rows = await db.select().from(m).where(and(eq(m.roomId, roomId), gt(m.updatedAt, new Date(opt.since)))).orderBy(asc(m.updatedAt)).limit(200);
@@ -47,7 +53,7 @@ export async function listMessages(roomId: string, me: string, opt: { since?: nu
     ? and(eq(m.roomId, roomId), eq(m.deleted, false), lt(m.createdAt, new Date(opt.before)))
     : and(eq(m.roomId, roomId), eq(m.deleted, false));
   const rows = await db.select().from(m).where(where).orderBy(desc(m.createdAt)).limit(PAGE);
-  return { messages: await withReactions(rows.reverse(), me), more: rows.length === PAGE };
+  return { messages: await withReactions(rows.reverse(), me), more: rows.length === PAGE, lastRead };
 }
 
 export async function postMessage(roomId: string, u: { id: string; name: string }, text: string) {

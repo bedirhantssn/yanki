@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Hash, Loader2, Pencil, SendHorizontal, SmilePlus, Trash2 } from "lucide-react";
 import { Avatar } from "../avatar";
 import { timeOf } from "../meeting/ui";
@@ -33,6 +33,7 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [picker, setPicker] = useState<string | null>(null);
+  const [lastRead, setLastRead] = useState<number | null>(null); // "YENİ" çizgisi için (açılıştaki okunma zamanı)
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true); // en alttaysak yeni mesajda aşağı kay
   const since = useRef(0);    // gördüğüm en son değişiklik
@@ -50,9 +51,9 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
 
   useEffect(() => {
     let stop = false;
-    fetch(base).then((r) => r.json()).then((d: { messages: Msg[]; more: boolean }) => {
+    fetch(base).then((r) => r.json()).then((d: { messages: Msg[]; more: boolean; lastRead: number | null }) => {
       if (stop) return;
-      merge(d.messages); setMore(d.more);
+      merge(d.messages); setMore(d.more); setLastRead(d.lastRead);
       if (!since.current) since.current = Date.now() - 1000;
     }).catch(() => {}).finally(() => !stop && setLoading(false));
     return () => { stop = true; };
@@ -128,10 +129,24 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
             )}
             {messages.map((m, i) => {
               const prev = messages[i - 1];
-              const head = !prev || prev.identity !== m.identity || m.ts - prev.ts > GROUP_MS;
+              const newDay = !prev || new Date(prev.ts).toDateString() !== new Date(m.ts).toDateString();
+              // Açılışta okunmamış ilk mesajın (başkasının) üstünde kırmızı "YENİ" çizgisi
+              const firstNew = lastRead !== null && m.identity !== me.id && m.ts > lastRead
+                && !messages.slice(0, i).some((x) => x.identity !== me.id && x.ts > lastRead);
+              const head = !prev || newDay || firstNew || prev.identity !== m.identity || m.ts - prev.ts > GROUP_MS;
               const mine = m.identity === me.id;
+              const mentioned = !!me.username && new RegExp(`(^|\\s)@${me.username.replace(/[.]/g, "\\.")}(?![\\w.])`, "i").test(m.text);
               return (
-                <div key={m.id} className={`group relative flex gap-3 rounded-lg px-2 py-0.5 hover:bg-surface/50 ${head ? "mt-4" : ""}`} data-message={m.text}
+                <Fragment key={m.id}>
+                {(newDay || firstNew) && (
+                  <div className={`relative my-4 flex items-center ${firstNew ? "text-danger" : "text-muted"}`} role="separator" data-divider={firstNew ? "new" : "day"}>
+                    <span className={`h-px flex-1 ${firstNew ? "bg-danger/70" : "bg-border"}`} />
+                    {newDay && <span className="shrink-0 px-3 text-[11px] font-semibold">{new Date(m.ts).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}</span>}
+                    {newDay && <span className={`h-px flex-1 ${firstNew ? "bg-danger/70" : "bg-border"}`} />}
+                    {firstNew && <span className="ml-1 shrink-0 rounded-md bg-danger px-1.5 text-[10px] font-bold text-white">YENİ</span>}
+                  </div>
+                )}
+                <div className={`group relative flex gap-3 rounded-lg px-2 py-0.5 ${mentioned ? "border-l-2 border-warning bg-warning/10 hover:bg-warning/15" : "hover:bg-surface/50"} ${head && !newDay && !firstNew ? "mt-4" : ""}`} data-message={m.text} data-mention={mentioned ? "true" : undefined}
                   onContextMenu={(e) => { if (!editing) openMenu(e, m.identity, m.name); }}>
                   {head
                     ? <Avatar name={m.name} seed={m.identity} size={40} className="mt-0.5" />
@@ -148,7 +163,7 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
                         onSave={async (t) => { setEditing(null); if (t !== m.text) await act(`/api/messages/${m.id}`, "PATCH", { text: t }); }} />
                     ) : (
                       <p className="whitespace-pre-wrap break-words">
-                        {m.text}
+                        <RichText text={m.text} meUsername={me.username} />
                         {m.editedAt && <span className="ml-1 text-[10px] text-muted" title={new Date(m.editedAt).toLocaleString("tr-TR")}>(düzenlendi)</span>}
                       </p>
                     )}
@@ -180,6 +195,7 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
                     </div>
                   )}
                 </div>
+                </Fragment>
               );
             })}
           </>
@@ -214,5 +230,26 @@ function EditBox({ initial, onSave, onCancel }: { initial: string; onSave: (t: s
         className="w-full resize-none rounded-xl border border-primary/50 bg-surface-2/60 px-3 py-2 outline-none [field-sizing:content]" />
       <p className="mt-1 text-[11px] text-muted">Kaydetmek için Enter · vazgeçmek için Esc</p>
     </div>
+  );
+}
+
+/** Mesaj metni: bağlantılar tıklanabilir (yeni sekmede), @bahsetmeler vurgulu. */
+function RichText({ text, meUsername }: { text: string; meUsername: string | null }) {
+  const parts = text.split(/(https?:\/\/[^\s<>"]+|@[A-Za-z0-9_.]{3,32})/g);
+  return (
+    <>
+      {parts.map((p, i) => {
+        if (/^https?:\/\//.test(p)) {
+          const clean = p.replace(/[),.!?]+$/, "");
+          const tail = p.slice(clean.length);
+          return <Fragment key={i}><a href={clean} target="_blank" rel="noopener noreferrer nofollow" className="text-cyan hover:underline">{clean}</a>{tail}</Fragment>;
+        }
+        if (/^@[A-Za-z0-9_.]{3,32}$/.test(p)) {
+          const me = !!meUsername && p.slice(1).toLowerCase() === meUsername.toLowerCase();
+          return <span key={i} className={`rounded px-0.5 font-medium ${me ? "bg-warning/25 text-warning" : "bg-primary/20 text-primary"}`}>{p}</span>;
+        }
+        return <Fragment key={i}>{p}</Fragment>;
+      })}
+    </>
   );
 }
