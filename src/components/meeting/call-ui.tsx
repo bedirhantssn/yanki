@@ -226,7 +226,7 @@ export function CallUI({ room, role, model, toast, flash }: {
           )}
 
           {toast && (
-            <div role="status" className="absolute left-1/2 top-4 z-10 -translate-x-1/2 glass-card rounded-full px-4 py-2 text-sm">{toast}</div>
+            <div role="status" className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 glass-card rounded-full px-4 py-2 text-sm">{toast}</div>
           )}
         </div>
 
