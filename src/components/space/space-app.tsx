@@ -3,6 +3,8 @@
 import { isTextKind, type Kind } from "@/lib/channel-kinds";
 import { ACTIVITY_TYPES, activityText, type Activity } from "@/lib/activity";
 import { ChannelSettingsDialog, InviteCreator } from "./moderation";
+import { openProfile } from "../profile-host";
+import { requestWatch } from "@/lib/watch-intent";
 import { ForumChannel } from "./forum";
 import { EventsButton, type SpaceEvent } from "./events";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -281,6 +283,7 @@ function ChannelGroup({ title, categoryId, channels, spaceId, activeId, connecte
   voice: Record<string, Occupant[]>; onAdd: () => void; onDeleted: () => void; onJoinVoice?: (c: ChannelItem) => void; onEdit?: (c: ChannelItem) => void;
 }) {
   const openMenu = useUserMenu();
+  const router = useRouter();
   // Kategori daraltılınca yalnızca etkin/bağlı/okunmamış kanallar görünür (tercih tarayıcıda saklanır)
   const storeKey = categoryId ? `topx:cat:${categoryId}` : null;
   const collapsed = useSyncExternalStore(
@@ -342,11 +345,15 @@ function ChannelGroup({ title, categoryId, channels, spaceId, activeId, connecte
               {people.length > 0 && (
                 <ul className="mb-1 ml-7 mt-0.5 space-y-0.5" aria-label={`${c.name} kanalındakiler`}>
                   {people.map((p) => (
-                    <li key={p.id} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted hover:bg-surface-2" data-occupant={p.name}
-                      onContextMenu={(e) => openMenu(e, p.seed, p.name)}>
+                    <li key={p.id} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted hover:bg-surface-2" data-occupant={p.name}
+                      onContextMenu={(e) => openMenu(e, p.seed, p.name)} onClick={() => openProfile(p.seed)}>
                       <Avatar name={p.name} seed={p.seed} size={22} />
                       <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                      {p.screen && <span className="rounded bg-danger px-1 text-[9px] font-bold tracking-wider text-white" aria-label="Yayında">CANLI</span>}
+                      {p.screen && (
+                        <button type="button" title="Yayını izle" aria-label={`${p.name} yayınını izle`} data-watch-live={p.name}
+                          onClick={(e) => { e.stopPropagation(); requestWatch(p.seed); if (c.id !== connectedId) onJoinVoice?.(c); router.push(`/e/${spaceId}/${c.id}`); }}
+                          className="rounded bg-danger px-1 text-[9px] font-bold tracking-wider text-white hover:brightness-125">CANLI</button>
+                      )}
                       {p.cam && <Video size={13} aria-label="Kamerası açık" />}
                       {!p.mic && <MicOff size={13} className="text-danger" aria-label="Mikrofonu kapalı" />}
                     </li>

@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
+import { openProfile } from "../profile-host";
 
 /**
  * Mesaj biçimi (Discord tarzı): **kalın**, *italik*, __altı çizili__, ~~üstü çizili~~, `kod`, ```kod bloğu```,
@@ -97,7 +98,8 @@ function inline(text: string, me: string | null, depth = 0, big = false): React.
       out.push(<CustomEmoji key={key} code={s} big={big} />);
     } else if (mt[9]) {
       const mine = !!me && s.slice(1).toLowerCase() === me.toLowerCase();
-      out.push(<span key={key} className={`rounded px-0.5 font-medium ${mine ? "bg-warning/25 text-warning" : "bg-primary/20 text-primary"}`}>{s}</span>);
+      out.push(<span key={key} role="button" tabIndex={0} data-mention-user={s.slice(1)} onClick={(e) => { e.stopPropagation(); openProfile(s); }}
+        className={`cursor-pointer rounded px-0.5 font-medium hover:underline ${mine ? "bg-warning/25 text-warning" : "bg-primary/20 text-primary"}`}>{s}</span>);
     }
     last = at + s.length;
   }

@@ -1,5 +1,6 @@
 "use client";
 
+import { ProfileTrigger } from "../profile-host";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Mic, MicOff, Video, VideoOff, MonitorUp, MonitorX, Hand, PhoneOff, MessageSquare, Users, X, Send,
@@ -43,6 +44,8 @@ export type CallModel = {
   watchScreen: (personId: string, on: boolean) => void;
   leave: () => void;
   subscribeChat: (cb: (m: ChatMessage) => void) => () => void;
+  /** Yayınımı izleyenlerin adları (yayın açıksa). */
+  myViewers?: string[];
   /** Ses panosu (sunucusuz görüşmede). */
   soundboard?: { list: () => Promise<SoundList>; play: (sound: string) => Promise<string | null> };
 };
@@ -133,6 +136,7 @@ export function CallUI({ room, role, model, toast, flash }: {
   }, [model.cameraTiles, room.kind, order]);
   // Yayınlar: izlediğim ilk yayın üstte büyük ("odak"); diğer yayınlar (izlemediklerim ve kendi yayınım) kutucuk olur
   const focus = model.screenTiles.find((t) => t.watched && !t.person.isLocal) ?? null;
+  const [dismissed, setDismissed] = useState<string[]>([]);
   const screenTiles = model.screenTiles.filter((t) => t !== focus);
   const listeners = room.kind === "stage" ? people.filter((p) => p.role === "listener").length : 0;
 
@@ -165,6 +169,21 @@ export function CallUI({ room, role, model, toast, flash }: {
             </div>
           )}
 
+          {/* Yayın bildirimi: izlemeyen herkese "X yayın yapıyor · İzle" (otomatik açılmaz) */}
+          {model.screenTiles.filter((t) => !t.person.isLocal && !t.watched && !dismissed.includes(t.key)).map((t) => (
+            <div key={t.key} className="mb-2 flex items-center gap-2 rounded-2xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm" data-stream-offer={t.person.name}>
+              <span className="rounded bg-danger px-1.5 text-[10px] font-bold tracking-wider text-white">CANLI</span>
+              <span className="min-w-0 flex-1 truncate"><b>{t.person.name}</b> ekranını paylaşıyor. İzlemek istersen aç; istemezsen sana hiç gönderilmez.</span>
+              <button onClick={() => model.watchScreen(t.person.id, true)} className="shrink-0 rounded-full brand-gradient px-3 py-1 text-xs font-semibold text-white">Yayını izle</button>
+              <button onClick={() => setDismissed((d) => [...d, t.key])} aria-label="Bildirimi kapat" className="shrink-0 rounded-full p-1 text-muted hover:text-text"><X size={14} /></button>
+            </div>
+          ))}
+          {model.screen && (
+            <div className="mb-2 flex items-center justify-center gap-2 text-xs text-muted" data-my-viewers={model.myViewers?.length ?? 0} title={model.myViewers?.join(", ")}>
+              <span className="rounded bg-danger px-1.5 text-[10px] font-bold tracking-wider text-white">YAYINDASIN</span>
+              {model.myViewers ? (model.myViewers.length ? <>👁 {model.myViewers.length} kişi izliyor: {model.myViewers.slice(0, 3).join(", ")}{model.myViewers.length > 3 ? "…" : ""}</> : "Henüz izleyen yok; yalnızca izlemeyi seçenlere gönderiliyor") : null}
+            </div>
+          )}
           <div className="relative min-h-0 flex-1">
             {focus ? (
               // Yayın (ekran paylaşımı) her zaman üstte ve büyük; katılımcılar altında yatay şerit.
@@ -391,9 +410,9 @@ function PeoplePanel({ participants, stage, amOwner, onSetSpeaker, onModerate }:
     const handUp = p.hand;
     return (
       <div className="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2" data-person={p.id}>
-        <Avatar name={p.name || "?"} seed={p.seed} size={36} />
+        {p.guest ? <Avatar name={p.name || "?"} seed={p.seed} size={36} /> : <ProfileTrigger id={p.seed} className="rounded-full"><Avatar name={p.name || "?"} seed={p.seed} size={36} /></ProfileTrigger>}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium">{p.name}{p.isLocal ? " (Sen)" : ""}</div>
+          <div className="truncate text-sm font-medium">{p.guest ? p.name : <ProfileTrigger id={p.seed} className="hover:underline">{p.name}</ProfileTrigger>}{p.isLocal ? " (Sen)" : ""}</div>
           <div className="text-xs text-muted">
             {role === "owner" ? "Oda sahibi" : stage ? (isSpeaker(p) ? "Konuşmacı" : "Dinleyici") : p.guest ? "Misafir" : "Katılımcı"}
           </div>

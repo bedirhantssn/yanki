@@ -7,6 +7,7 @@ import { GifPicker, StickerPicker } from "../chat/media-pickers";
 import { uploadFile, type Attachment } from "@/lib/upload-client";
 import { CustomEmoji, Markdown, plain } from "../chat/markdown";
 import { LinkEmbeds } from "../chat/link-embeds";
+import { ProfileTrigger } from "../profile-host";
 import { EmojiPicker, rememberEmoji } from "../chat/emoji-picker";
 import { Avatar } from "../avatar";
 import { timeOf } from "../meeting/ui";
@@ -313,7 +314,7 @@ export function TextChannel({ base, title, welcome, sub, me, icon, placeholder, 
                   {m.replyTo && <ReplyLine r={m.replyTo} onJump={() => jump(m.replyTo!.id)} />}
                   <div className="flex gap-3">
                   {head || m.replyTo
-                    ? <Avatar name={m.name} seed={m.identity} size={40} className="mt-0.5" />
+                    ? <ProfileTrigger id={m.identity} className="mt-0.5 h-10 shrink-0 rounded-full hover:opacity-90"><Avatar name={m.name} seed={m.identity} size={40} /></ProfileTrigger>
                     : <span className="w-10 shrink-0 pt-1 text-right text-[10px] text-muted opacity-0 group-hover:opacity-100">{new Date(m.ts).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}</span>}
                   <div className="min-w-0 flex-1">
                     {(head || m.replyTo) && (

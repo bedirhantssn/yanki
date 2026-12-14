@@ -91,7 +91,7 @@ export function ProfileModal({ userId, onClose }: { userId: string; onClose: () 
   const [error, setError] = useState(false);
   useEffect(() => {
     let off = false;
-    fetch(`/api/users/${userId}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => { if (!off) setP(d); }).catch(() => { if (!off) setError(true); });
+    fetch(`/api/users/${encodeURIComponent(userId)}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => { if (!off) setP(d); }).catch(() => { if (!off) setError(true); });
     return () => { off = true; };
   }, [userId]);
   useEffect(() => {

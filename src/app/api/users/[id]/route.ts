@@ -11,7 +11,14 @@ import { areFriends, relation } from "@/lib/friends";
 export async function GET(_req: Request, ctx: RouteContext<"/api/users/[id]">) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Giriş yapmalısın" }, { status: 401 });
-  const { id } = await ctx.params;
+  let { id } = await ctx.params;
+  id = decodeURIComponent(id);
+  // "@kullanıcıadı" ile de açılabilir (mesajdaki @bahsetmeye tıklayınca)
+  if (id.startsWith("@")) {
+    const [found] = await db.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.username, id.slice(1).toLowerCase())).limit(1);
+    if (!found) return NextResponse.json({ error: "Profil bulunamadı" }, { status: 404 });
+    id = found.id;
+  }
   const m = schema.spaceMember;
   if (id !== session.user.id) {
     const mine = db.select({ s: m.spaceId }).from(m).where(eq(m.userId, session.user.id));

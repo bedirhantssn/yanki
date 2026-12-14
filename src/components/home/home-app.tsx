@@ -331,7 +331,7 @@ function DmLink({ d, active, presence, ringing }: { d: HomeState["dms"][number];
         className={`relative flex items-center gap-2.5 rounded-lg px-2 py-1.5 ${active ? "bg-surface-3" : d.unread ? "font-semibold text-text hover:bg-surface-2" : "text-muted hover:bg-surface-2 hover:text-text"}`}>
         {d.unread && !active && <span className="absolute -left-2 h-2 w-1 rounded-r-full bg-text" aria-label="Okunmamış mesaj var" />}
         <AvatarWithStatus name={d.user.name} seed={d.user.id} size={32} presence={presence} />
-        <Name id={d.user.id} name={d.user.name} className="flex-1 text-sm" />
+        <Name id={d.user.id} name={d.user.name} className="flex-1 text-sm" profile={false} />
         {ringing && <PhoneCall size={15} className="animate-pulse text-success" aria-label="Arıyor" />}
       </Link>
     </li>

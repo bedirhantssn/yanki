@@ -1,5 +1,6 @@
 "use client";
 
+import { ProfileTrigger } from "../profile-host";
 import {
   VideoTrack, isTrackReference, useIsMuted, useIsSpeaking, useParticipantAttributes, type TrackReferenceOrPlaceholder,
 } from "@livekit/components-react";
@@ -35,7 +36,7 @@ export function ParticipantTile({ trackRef, size = "lg" }: { trackRef: TrackRefe
       )}
       <div className="absolute bottom-2 left-2 flex max-w-[85%] items-center gap-1.5 rounded-lg bg-black/50 px-2 py-1 text-xs text-white backdrop-blur">
         {!screen && micMuted && <MicOff size={12} className="shrink-0 text-danger" aria-label="Mikrofonu kapalı" />}
-        <span className="truncate">{label}</span>
+        {!p.identity.startsWith("guest_") && !screen ? <ProfileTrigger id={p.identity} className="truncate hover:underline">{label}</ProfileTrigger> : <span className="truncate">{label}</span>}
       </div>
       {hand && !screen && (
         <div className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-warning px-2 py-1 text-xs font-medium text-black">

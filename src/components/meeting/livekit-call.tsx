@@ -98,6 +98,11 @@ function Inner({ room, join, onLeaveClick }: { room: MeetingRoom; join: LkJoin; 
   // Yayın yalnızca izleyene iner: izlemediğim yayınlara abone olma (LiveKit sunucusu bana göndermez)
   const [watching, setWatching] = useState<Set<string>>(() => new Set());
   useEffect(() => {
+    const on = (e: Event) => setWatching((w) => new Set(w).add((e as CustomEvent<string>).detail));
+    window.addEventListener("topx:watch", on);
+    return () => window.removeEventListener("topx:watch", on);
+  }, []);
+  useEffect(() => {
     for (const t of screenTracks) {
       if (t.participant.isLocal || !t.publication) continue;
       const pub = t.publication as unknown as { setSubscribed?: (v: boolean) => void; isSubscribed?: boolean };
@@ -140,6 +145,7 @@ function Inner({ room, join, onLeaveClick }: { room: MeetingRoom; join: LkJoin; 
       audio: true, contentHint: "detail", resolution: { width: 1920, height: 1080, frameRate: 15 },
     }).catch(() => {}); },
     setHand: (v) => { void localParticipant.setAttributes({ hand: v ? "1" : "" }); },
+    myViewers: [],
     watchScreen: (id, on) => setWatching((w) => { const n = new Set(w); if (on) n.add(id); else n.delete(id); return n; }),
     leave: () => { onLeaveClick(); void lkRoom.disconnect(); },
     subscribeChat,

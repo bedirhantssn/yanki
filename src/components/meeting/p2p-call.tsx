@@ -10,6 +10,8 @@ import type { ChatMessage } from "@/lib/chat-types";
 import { registerCall, unregisterCall, useVoice } from "@/lib/voice-store";
 import { usePrefs } from "@/lib/prefs";
 import { playSound } from "@/lib/sound-player";
+import { ProfileTrigger } from "../profile-host";
+import { takePendingWatch } from "@/lib/watch-intent";
 
 type P2PJoin = Extract<Join, { mode: "p2p" }>;
 
@@ -52,6 +54,19 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
   useEffect(() => () => unregisterCall(), []);
   const { deafened } = useVoice();
   useEffect(() => { deafRef.current = deafened; }, [deafened]);
+  // Kanal listesindeki CANLI rozeti: o kişinin yayınını izle (katılırken istendiyse yayın görününce)
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      const p = mesh.getSnapshot().peers.find((x) => x.identity === id && x.state.screen);
+      if (p) { mesh.watch(p.id, true); takePendingWatch(id); }
+    };
+    window.addEventListener("topx:watch", on);
+    return () => window.removeEventListener("topx:watch", on);
+  }, [mesh]);
+  useEffect(() => {
+    for (const p of snap.peers) if (p.state.screen && takePendingWatch(p.identity)) mesh.watch(p.id, true);
+  }, [snap.peers, mesh]);
   const { speakerId } = usePrefs();
 
   const subscribeChat = useCallback((cb: (m: ChatMessage) => void) => {
@@ -106,6 +121,7 @@ export function P2PCall({ room, join, onLeave }: { room: MeetingRoom; join: P2PJ
     watchScreen: (id, on) => mesh.watch(id, on),
     leave: () => { mesh.leave(); onLeave("left"); },
     subscribeChat,
+    myViewers: snap.screen ? snap.peers.filter((p) => p.state.watching?.includes(join.peerId)).map((p) => p.name) : [],
     soundboard: {
       list: () => fetch(`/api/rooms/${room.code}/sounds?token=${encodeURIComponent(join.token)}`).then((r) => r.json()),
       play: async (sound) => {
@@ -189,7 +205,7 @@ function StreamTile({ item, stream, camOn, mirror, failed, size }: {
       {!hasVideo && <Avatar name={name} seed={p.seed} size={size === "lg" ? 88 : 44} />}
       <div className="absolute bottom-2 left-2 flex max-w-[85%] items-center gap-1.5 rounded-lg bg-black/50 px-2 py-1 text-xs text-white backdrop-blur">
         {!screen && !p.mic && <MicOff size={12} className="shrink-0 text-danger" aria-label="Mikrofonu kapalı" />}
-        <span className="truncate">{label}</span>
+        {!p.guest && !screen ? <ProfileTrigger id={p.seed} className="truncate hover:underline">{label}</ProfileTrigger> : <span className="truncate">{label}</span>}
       </div>
       {failed && !screen && (
         <div data-link="failed" className="absolute inset-x-2 top-2 flex items-center justify-center gap-1.5 rounded-lg bg-black/70 px-2 py-1.5 text-center text-xs text-white">
